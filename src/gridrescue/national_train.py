@@ -66,7 +66,7 @@ WEATHER_RUNS = [('main', 10_000_000), ('weather', 10_000_000), ('station_weather
                 ('nws_warnings', 10_000_000), ('main', None), ('weather', None)]
 # Job 5 adds outage context to the weather model; adoption is judged on the Q4 2020 tuning block, not on 2021.
 CONTEXT_RUNS = [('weather', 10_000_000), ('context', 10_000_000), ('weather_history', 10_000_000),
-                ('weather_share', 10_000_000), ('weather_neighbours', 10_000_000), ('weather', None), ('context', None)]
+                ('weather_share', 10_000_000), ('weather_neighbours', 10_000_000), ('context', None), ('weather', None)]
 PARAMS = {'objective': 'binary:logistic', 'eval_metric': 'aucpr', 'tree_method': 'hist', 'max_depth': 8,
           'learning_rate': 0.05, 'subsample': 0.8, 'colsample_bytree': 0.8, 'min_child_weight': 20,
           'reg_lambda': 1.0, 'max_bin': 256, 'seed': 17}
@@ -218,7 +218,7 @@ def predict(booster, X, columns, chunk=2_000_000):
                            for i in range(0, len(X), chunk)]).astype(np.float64)
 
 
-def run(national, out, device='cuda', sizes=SIZES, ablation_size=ABLATION_SIZE, runs=None, gold=None):
+def run(national, out, device='cuda', sizes=SIZES, ablation_size=ABLATION_SIZE, runs=None, gold=None, spill=None):
     import xgboost as xgb
 
     out.mkdir(parents=True, exist_ok=True)
@@ -236,6 +236,11 @@ def run(national, out, device='cuda', sizes=SIZES, ablation_size=ABLATION_SIZE, 
     del county_day
     log(f'Fit pool {len(pool):,} rows; tuning {len(tuning_rows):,} rows (Q4 2020)')
     evaluation = load(gold, zones, 'validation')
+    if spill:
+        # Keep the 2021 matrix on local disk (read sequentially in chunks) so full-pool fits have host RAM to spare.
+        spill.mkdir(parents=True, exist_ok=True)
+        np.save(spill / 'evaluation_X.npy', evaluation['X'])
+        evaluation['X'] = np.load(spill / 'evaluation_X.npy', mmap_mode='r')
     named = groups(evaluation['fips'], evaluation['X'])
     ablations = ['utc_calendar', 'no_change_counts', 'no_coordinates']
     runs = runs or [('main', n) for n in sizes] + [(v, ablation_size) for v in ablations]
