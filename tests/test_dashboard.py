@@ -11,7 +11,7 @@ ROOT=Path(__file__).resolve().parents[1]
 
 class DashboardTests(unittest.TestCase):
     def app(self):
-        app=AppTest.from_file(str(ROOT/'app/dashboard.py'),default_timeout=30).run()
+        app=AppTest.from_file(str(ROOT/'app/dashboard.py'),default_timeout=30).run().switch_page('views/p2_big_data_explorer.py').run()
         self.assertEqual(len(app.exception),0)
         return app
 
