@@ -1,4 +1,7 @@
-"""Job 4: fair three-model comparison (Task 3) on a national sample with the weather feature set.
+"""Job 4: fair three-model comparison (Task 3) on a national sample with the final feature set.
+
+The first run (5 December 2026) used the weather features; the final run uses the frozen model's features
+(weather + outage history + customer share + neighbouring counties), so the comparison matches the final model.
 
 Protocol (fixed before any score is seen):
 * Models: Logistic Regression (linear), Random Forest (bagged trees), XGBoost (boosted trees), each in a
@@ -29,7 +32,7 @@ from sklearn.metrics import average_precision_score, confusion_matrix, f1_score,
 from . import national_train as nt
 
 SAMPLE_ROWS = 1_500_000
-FEATURES = nt.VARIANTS['weather']
+FEATURES = nt.VARIANTS['context']
 GRIDS = {
     'logistic_regression': [
         {}, {'C': 0.1}, {'C': 10.0}, {'class_weight': 'balanced'}],
