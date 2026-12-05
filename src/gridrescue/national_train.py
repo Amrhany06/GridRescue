@@ -171,10 +171,29 @@ def lookup_baseline(data, rows, *targets):
     return [pd.Series(lookup_cells(t['X'])).map(rate).fillna(prior).to_numpy() for t in targets]
 
 
-def fit(xgb, data, rows, tuning, columns, device):
+def fit(xgb, data, rows, tuning, columns, device, chunk=2_000_000):
     started = time.time()
     index = [COLUMNS.index(c) for c in columns]
-    train = xgb.QuantileDMatrix(data['X'][np.ix_(rows, index)], data['y'][rows], feature_names=columns)
+
+    class Batches(xgb.DataIter):
+        """Feed training rows in chunks so the full-pool feature copy never has to fit in host RAM at once."""
+
+        def __init__(self):
+            self.start = 0
+            super().__init__()
+
+        def next(self, input_data):
+            if self.start >= len(rows):
+                return False
+            part = rows[self.start:self.start + chunk]
+            input_data(data=data['X'][np.ix_(part, index)], label=data['y'][part], feature_names=columns)
+            self.start += chunk
+            return True
+
+        def reset(self):
+            self.start = 0
+
+    train = xgb.QuantileDMatrix(Batches(), max_bin=PARAMS['max_bin'])
     valid = xgb.QuantileDMatrix(tuning['X'][:, index], tuning['y'], ref=train, feature_names=columns)
     booster = xgb.train({**PARAMS, 'device': device}, train, ROUNDS, evals=[(valid, 'tuning')],
                         early_stopping_rounds=PATIENCE, verbose_eval=100)
