@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 USER = 'amrhany06'
 FILES = [
     'src/gridrescue/__init__.py', 'src/gridrescue/pipeline.py', 'src/gridrescue/modeling.py',
-    'src/gridrescue/national.py',
+    'src/gridrescue/national.py', 'src/gridrescue/national_train.py',
     'reports/modeling/local_improvement/history.py', 'reports/modeling/local_improvement/thresholds.py',
     'reports/modeling/cloud_expansion/cloud_core.py', 'reports/modeling/cloud_expansion/cloud_data.py',
     'reports/modeling/cloud_expansion/source_manifest.json',
@@ -25,6 +25,9 @@ FILES = [
 JOBS = {
     'job1': {'runner': 'kaggle/job1_runner.py', 'slug': 'gridrescue-job1-national-build',
              'title': 'GridRescue Job1 National Build', 'gpu': False},
+    'job2': {'runner': 'kaggle/job2_runner.py', 'slug': 'gridrescue-job2-national-baseline',
+             'title': 'GridRescue Job2 National Baseline', 'gpu': True,
+             'sources': [f'{USER}/gridrescue-job1-national-build']},
 }
 
 
@@ -50,9 +53,12 @@ def main(job):
     metadata = {
         'id': f'{USER}/{spec["slug"]}', 'title': spec['title'], 'code_file': code, 'language': 'python',
         'kernel_type': 'script', 'is_private': True, 'enable_gpu': spec['gpu'], 'enable_tpu': False,
-        'enable_internet': True, 'dataset_sources': [], 'competition_sources': [], 'kernel_sources': [],
+        'enable_internet': True, 'dataset_sources': [], 'competition_sources': [],
+        'kernel_sources': spec.get('sources', []),
         'model_sources': [],
     }
+    if spec['gpu']:
+        metadata['machine_shape'] = 'NvidiaTeslaT4'
     (out / 'kernel-metadata.json').write_text(json.dumps(metadata, indent=2) + '\n', encoding='utf-8')
     print(f'Built {out / code} ({len(script):,} bytes, bundle sha256 {hashlib.sha256(data).hexdigest()[:12]})')
 
