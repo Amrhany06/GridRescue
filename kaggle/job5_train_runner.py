@@ -80,7 +80,7 @@ def main():
     device = choose_device()
     log(f'Training device: {device}')
     summary = national_train.run(national, WORK, device=device, runs=national_train.CONTEXT_RUNS,
-                                 gold=weather / 'gold')
+                                 gold=weather / 'gold', spill=Path('/tmp/gridrescue/spill'))
     summary['runtime'] = {'python': sys.version, 'xgboost': xgboost.__version__, 'device': device,
                           'total_minutes': round((time.time() - STARTED) / 60, 1), 'bundle_sha256': BUNDLE_SHA256,
                           'job5a_bundle_sha256': job3a.get('runtime', {}).get('bundle_sha256')}
