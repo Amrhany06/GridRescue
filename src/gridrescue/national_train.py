@@ -23,6 +23,8 @@ import pyarrow.compute as pc
 import pyarrow.dataset as ds
 from sklearn.metrics import average_precision_score, roc_auc_score
 
+from .weather import STATION as WX_STATION, WARN as WX_WARN
+
 HELD_OUT_STATES = {36: 'New York', 19: 'Iowa', 28: 'Mississippi', 16: 'Idaho'}
 HELD_OUT_COUNTY_FRACTION = 0.05
 TUNING_START = int(pd.Timestamp('2020-10-01', tz='UTC').timestamp())
@@ -43,13 +45,19 @@ LOCAL = ['local_hour', 'local_weekday', 'local_month']
 UTC = ['hour_utc', 'weekday_utc', 'month_utc']
 CHANGE = ['n_changes_180m', 'n_increases_180m', 'n_change_pairs_180m']
 GEO = ['lat', 'lon']
-COLUMNS = CORE + LOCAL + UTC + CHANGE + GEO
+COLUMNS = CORE + LOCAL + UTC + CHANGE + GEO + WX_STATION + WX_WARN
 VARIANTS = {
     'main': CORE + LOCAL + CHANGE + GEO,
     'utc_calendar': CORE + UTC + CHANGE + GEO,
     'no_change_counts': CORE + LOCAL + GEO,
     'no_coordinates': CORE + LOCAL + CHANGE,
+    'weather': CORE + LOCAL + CHANGE + GEO + WX_STATION + WX_WARN,
+    'station_weather': CORE + LOCAL + CHANGE + GEO + WX_STATION,
+    'nws_warnings': CORE + LOCAL + CHANGE + GEO + WX_WARN,
 }
+# Job 3 (weather) compares variants on identical rows; Job 2 runs are rebuilt from SIZES and the ablations.
+WEATHER_RUNS = [('main', 10_000_000), ('weather', 10_000_000), ('station_weather', 10_000_000),
+                ('nws_warnings', 10_000_000), ('main', None), ('weather', None)]
 PARAMS = {'objective': 'binary:logistic', 'eval_metric': 'aucpr', 'tree_method': 'hist', 'max_depth': 8,
           'learning_rate': 0.05, 'subsample': 0.8, 'colsample_bytree': 0.8, 'min_child_weight': 20,
           'reg_lambda': 1.0, 'max_bin': 256, 'seed': 17}
@@ -80,7 +88,8 @@ def county_roles(fips):
 def load(gold, zones, split):
     """Stream one split into float32 features plus row metadata, keeping only rows the protocol can use."""
     dataset = ds.dataset(str(gold), format='parquet', partitioning='hive')
-    wanted = [c for c in COLUMNS if c not in GEO]
+    present = set(dataset.schema.names)
+    wanted = [c for c in COLUMNS if c not in GEO and c in present]
     coords = zones.set_index(zones.fips_code.astype(int))[['lat', 'lon']].astype('float32')
     parts = {k: [] for k in ('X', 'y', 'fips', 'epoch')}
     scanner = dataset.scanner(columns=['fips_code', 'timestamp', 'candidate_y', *wanted],
@@ -99,6 +108,8 @@ def load(gold, zones, split):
         for j, name in enumerate(COLUMNS):
             if name in GEO:
                 X[:, j] = coords[name].reindex(fips[keep]).to_numpy()
+            elif name not in present:
+                X[:, j] = np.nan
             else:
                 X[:, j] = batch.column(name).to_numpy(zero_copy_only=False)[keep]
         parts['X'].append(X)
@@ -130,13 +141,16 @@ def metrics(y, score, threshold):
     return result
 
 
-def groups(fips):
+def groups(fips, X=None):
     role = county_roles(fips)
     state = fips // 1000
     named = {'all': np.ones(len(fips), bool), 'seen_counties': role == 0, 'unseen_counties_seen_states': role == 1,
              'unseen_states': role == 2}
     named.update({f'unseen_state_{name.replace(" ", "_")}': state == code for code, name in HELD_OUT_STATES.items()})
     named['pilot_20_reference'] = np.isin(fips, [int(c) for c in PILOT_20])
+    if X is not None and not np.isnan(X[:, COLUMNS.index('warn_count')]).all():
+        warned = X[:, COLUMNS.index('warn_count')] > 0
+        named['nws_warning_active'], named['no_nws_warning'] = warned, ~warned
     return {name: mask for name, mask in named.items() if mask.any()}
 
 
@@ -176,13 +190,14 @@ def predict(booster, X, columns, chunk=2_000_000):
                            for i in range(0, len(X), chunk)]).astype(np.float64)
 
 
-def run(national, out, device='cuda', sizes=SIZES, ablation_size=ABLATION_SIZE):
+def run(national, out, device='cuda', sizes=SIZES, ablation_size=ABLATION_SIZE, runs=None, gold=None):
     import xgboost as xgb
 
     out.mkdir(parents=True, exist_ok=True)
     (out / 'models').mkdir(exist_ok=True)
     zones = pd.read_csv(national / 'county_time_zones.csv', dtype={'fips_code': str})
-    data = load(national / 'gold', zones, 'train')
+    gold = gold or national / 'gold'
+    data = load(gold, zones, 'train')
     tuning_mask = data['epoch'] >= TUNING_START
     county_day = uniform_hash(data['fips'].astype(np.int64) * 100_000 + data['epoch'] // 86_400)
     tuning_rows = np.flatnonzero(tuning_mask)
@@ -192,9 +207,10 @@ def run(national, out, device='cuda', sizes=SIZES, ablation_size=ABLATION_SIZE):
     pool = pool[np.argsort(county_day[pool], kind='stable')]
     del county_day
     log(f'Fit pool {len(pool):,} rows; tuning {len(tuning_rows):,} rows (Q4 2020)')
-    evaluation = load(national / 'gold', zones, 'validation')
-    named = groups(evaluation['fips'])
-    runs = [('main', n) for n in sizes] + [(v, ablation_size) for v in VARIANTS if v != 'main']
+    evaluation = load(gold, zones, 'validation')
+    named = groups(evaluation['fips'], evaluation['X'])
+    ablations = ['utc_calendar', 'no_change_counts', 'no_coordinates']
+    runs = runs or [('main', n) for n in sizes] + [(v, ablation_size) for v in ablations]
     records, fits = [], {}
     baseline, tuning_baseline = lookup_baseline(data, pool, evaluation, tuning)
     threshold = precision_at_recall(tuning['y'], tuning_baseline, RECALL_TARGET)[1]
@@ -225,14 +241,14 @@ def run(national, out, device='cuda', sizes=SIZES, ablation_size=ABLATION_SIZE):
         unseen = frame[(frame.model == name) & (frame.group == 'unseen_states')].iloc[0]
         log(f'{name}: 2021 AP {overall.ap:.4f} (lift {overall.ap_lift:.2f}), unseen states AP {unseen.ap:.4f}, '
             f'{info["best_iteration"]} rounds, {info["fit_seconds"]:.0f}s')
-        if variant == 'main' and size is None:
+        if size is None:
             importance = booster.get_score(importance_type='gain')
-            pd.Series(importance).sort_values(ascending=False).to_csv(out / 'importance_main_all.csv')
+            pd.Series(importance).sort_values(ascending=False).to_csv(out / f'importance_{name}.csv')
             pd.DataFrame({'fips_code': evaluation['fips'], 'epoch': evaluation['epoch'], 'y': evaluation['y'],
-                          'score': score.astype(np.float32)}).to_parquet(out / 'predictions_2021_main_all.parquet')
+                          'score': score.astype(np.float32)}).to_parquet(out / f'predictions_2021_{name}.parquet')
     summary = {'protocol': __doc__, 'held_out_states': HELD_OUT_STATES, 'fit_pool_rows': int(len(pool)),
                'tuning_rows': int(len(tuning_rows)), 'evaluation_rows': int(len(evaluation['y'])),
                'evaluation_prevalence': float(evaluation['y'].mean()), 'params': PARAMS, 'device': device,
-               'fits': fits}
+               'runs': [[v, n] for v, n in runs], 'gold': str(gold), 'fits': fits}
     (out / 'summary.json').write_text(json.dumps(summary, indent=2), encoding='utf-8')
     return summary
