@@ -1,0 +1,61 @@
+"""Package the reviewed project sources into a single private Kaggle script kernel.
+
+Usage: python kaggle/build_kernel.py job1
+Writes kaggle/build/<job>/ with the kernel script and kernel-metadata.json, ready for
+`python -m kaggle kernels push -p kaggle/build/<job>`.
+"""
+import base64
+import hashlib
+import io
+import json
+import sys
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+USER = 'amrhany06'
+FILES = [
+    'src/gridrescue/__init__.py', 'src/gridrescue/pipeline.py', 'src/gridrescue/modeling.py',
+    'src/gridrescue/national.py',
+    'reports/modeling/local_improvement/history.py', 'reports/modeling/local_improvement/thresholds.py',
+    'reports/modeling/cloud_expansion/cloud_core.py', 'reports/modeling/cloud_expansion/cloud_data.py',
+    'reports/modeling/cloud_expansion/source_manifest.json',
+    'reports/modeling/cloud_expansion/reference_manifest.json',
+]
+JOBS = {
+    'job1': {'runner': 'kaggle/job1_runner.py', 'slug': 'gridrescue-job1-national-build',
+             'title': 'GridRescue Job1 National Build', 'gpu': False},
+}
+
+
+def bundle():
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as packed:
+        for name in FILES:
+            info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+            packed.writestr(info, (ROOT / name).read_bytes())
+    return buffer.getvalue()
+
+
+def main(job):
+    spec = JOBS[job]
+    data = bundle()
+    script = (ROOT / spec['runner']).read_text(encoding='utf-8')
+    script = script.replace('__BUNDLE_SHA256__', hashlib.sha256(data).hexdigest())
+    script = script.replace('__BUNDLE__', base64.b64encode(data).decode('ascii'))
+    out = ROOT / 'kaggle/build' / job
+    out.mkdir(parents=True, exist_ok=True)
+    code = f'{spec["slug"]}.py'
+    (out / code).write_text(script, encoding='utf-8', newline='\n')
+    metadata = {
+        'id': f'{USER}/{spec["slug"]}', 'title': spec['title'], 'code_file': code, 'language': 'python',
+        'kernel_type': 'script', 'is_private': True, 'enable_gpu': spec['gpu'], 'enable_tpu': False,
+        'enable_internet': True, 'dataset_sources': [], 'competition_sources': [], 'kernel_sources': [],
+        'model_sources': [],
+    }
+    (out / 'kernel-metadata.json').write_text(json.dumps(metadata, indent=2) + '\n', encoding='utf-8')
+    print(f'Built {out / code} ({len(script):,} bytes, bundle sha256 {hashlib.sha256(data).hexdigest()[:12]})')
+
+
+if __name__ == '__main__':
+    main(sys.argv[1] if len(sys.argv) > 1 else 'job1')
