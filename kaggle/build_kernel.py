@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 USER = 'amrhany06'
 FILES = [
     'src/gridrescue/__init__.py', 'src/gridrescue/pipeline.py', 'src/gridrescue/modeling.py',
-    'src/gridrescue/national.py', 'src/gridrescue/national_train.py',
+    'src/gridrescue/national.py', 'src/gridrescue/national_train.py', 'src/gridrescue/weather.py',
     'reports/modeling/local_improvement/history.py', 'reports/modeling/local_improvement/thresholds.py',
     'reports/modeling/cloud_expansion/cloud_core.py', 'reports/modeling/cloud_expansion/cloud_data.py',
     'reports/modeling/cloud_expansion/source_manifest.json',
@@ -28,6 +28,12 @@ JOBS = {
     'job2': {'runner': 'kaggle/job2_runner.py', 'slug': 'gridrescue-job2-national-baseline',
              'title': 'GridRescue Job2 National Baseline', 'gpu': True,
              'sources': [f'{USER}/gridrescue-job1-national-build']},
+    'job3': {'runner': 'kaggle/job3_runner.py', 'slug': 'gridrescue-job3-weather-build',
+             'title': 'GridRescue Job3 Weather Build', 'gpu': False,
+             'sources': [f'{USER}/gridrescue-job1-national-build']},
+    'job3_train': {'runner': 'kaggle/job3_train_runner.py', 'slug': 'gridrescue-job3-weather-training',
+                   'title': 'GridRescue Job3 Weather Training', 'gpu': True,
+                   'sources': [f'{USER}/gridrescue-job1-national-build', f'{USER}/gridrescue-job3-weather-build']},
 }
 
 
