@@ -45,10 +45,13 @@ JOBS = {
     'job5_train': {'runner': 'kaggle/job5_train_runner.py', 'slug': 'gridrescue-job5-context-training',
                    'title': 'GridRescue Job5 Context Training', 'gpu': True,
                    'sources': [f'{USER}/gridrescue-job1-national-build', f'{USER}/gridrescue-job5-context-build']},
+    'job5_cpu': {'runner': 'kaggle/job5_cpu_runner.py', 'slug': 'gridrescue-job5-context-training-cpu',
+                 'title': 'GridRescue Job5 Context Training CPU', 'gpu': False,
+                 'sources': [f'{USER}/gridrescue-job1-national-build', f'{USER}/gridrescue-job5-context-build']},
     'job6': {'runner': 'kaggle/job6_runner.py', 'slug': 'gridrescue-job6-reliability',
              'title': 'GridRescue Job6 Reliability', 'gpu': False,
              'sources': [f'{USER}/gridrescue-job1-national-build', f'{USER}/gridrescue-job5-context-build',
-                         f'{USER}/gridrescue-job5-context-training']},
+                         f'{USER}/' + __import__('os').environ.get('JOB6_TRAINING', 'gridrescue-job5-context-training')]},
 }
 
 
