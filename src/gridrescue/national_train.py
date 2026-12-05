@@ -67,6 +67,9 @@ WEATHER_RUNS = [('main', 10_000_000), ('weather', 10_000_000), ('station_weather
 # Job 5 adds outage context to the weather model; adoption is judged on the Q4 2020 tuning block, not on 2021.
 CONTEXT_RUNS = [('weather', 10_000_000), ('context', 10_000_000), ('weather_history', 10_000_000),
                 ('weather_share', 10_000_000), ('weather_neighbours', 10_000_000), ('context', None), ('weather', None)]
+# The 10M comparison above finished twice with identical results (Job 5b v2 and v4 logs); the final run fits only the
+# two full-pool models, building their training matrices in GPU memory.
+CONTEXT_FULL_RUNS = [('context', None), ('weather', None)]
 PARAMS = {'objective': 'binary:logistic', 'eval_metric': 'aucpr', 'tree_method': 'hist', 'max_depth': 8,
           'learning_rate': 0.05, 'subsample': 0.8, 'colsample_bytree': 0.8, 'min_child_weight': 20,
           'reg_lambda': 1.0, 'max_bin': 256, 'seed': 17}
@@ -180,9 +183,22 @@ def lookup_baseline(data, rows, *targets):
     return [pd.Series(lookup_cells(t['X'])).map(rate).fillna(prior).to_numpy() for t in targets]
 
 
+def device_array(device):
+    """On CUDA, hand XGBoost CuPy batches so the quantile matrix is built in GPU memory, not host RAM."""
+    if device == 'cuda':
+        try:
+            import cupy
+
+            return cupy.asarray
+        except ImportError:
+            log('CuPy not available; building the training matrix in host memory')
+    return lambda values: values
+
+
 def fit(xgb, data, rows, tuning, columns, device, chunk=2_000_000):
     started = time.time()
     index = [COLUMNS.index(c) for c in columns]
+    to_device = device_array(device)
 
     class Batches(xgb.DataIter):
         """Feed training rows in chunks so the full-pool feature copy never has to fit in host RAM at once."""
@@ -195,7 +211,8 @@ def fit(xgb, data, rows, tuning, columns, device, chunk=2_000_000):
             if self.start >= len(rows):
                 return False
             part = rows[self.start:self.start + chunk]
-            input_data(data=data['X'][np.ix_(part, index)], label=data['y'][part], feature_names=columns)
+            input_data(data=to_device(data['X'][np.ix_(part, index)]), label=to_device(data['y'][part]),
+                       feature_names=columns)
             self.start += chunk
             return True
 

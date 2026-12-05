@@ -78,8 +78,16 @@ def main():
     from gridrescue import national_train
 
     device = choose_device()
+    if device == 'cuda':
+        try:
+            import cupy  # noqa: F401
+        except ImportError:
+            subprocess.run(f'{sys.executable} -m pip install -q cupy-cuda12x', shell=True, check=True)
+        import cupy
+
+        log(f'CuPy {cupy.__version__}: training matrices are built in GPU memory')
     log(f'Training device: {device}')
-    summary = national_train.run(national, WORK, device=device, runs=national_train.CONTEXT_RUNS,
+    summary = national_train.run(national, WORK, device=device, runs=national_train.CONTEXT_FULL_RUNS,
                                  gold=weather / 'gold', spill=Path('/tmp/gridrescue/spill'))
     summary['runtime'] = {'python': sys.version, 'xgboost': xgboost.__version__, 'device': device,
                           'total_minutes': round((time.time() - STARTED) / 60, 1), 'bundle_sha256': BUNDLE_SHA256,
