@@ -17,7 +17,7 @@ USER = 'amrhany06'
 FILES = [
     'src/gridrescue/__init__.py', 'src/gridrescue/pipeline.py', 'src/gridrescue/modeling.py',
     'src/gridrescue/national.py', 'src/gridrescue/national_train.py', 'src/gridrescue/weather.py',
-    'src/gridrescue/compare.py',
+    'src/gridrescue/compare.py', 'src/gridrescue/context.py',
     'reports/modeling/local_improvement/history.py', 'reports/modeling/local_improvement/thresholds.py',
     'reports/modeling/cloud_expansion/cloud_core.py', 'reports/modeling/cloud_expansion/cloud_data.py',
     'reports/modeling/cloud_expansion/source_manifest.json',
@@ -38,6 +38,12 @@ JOBS = {
     'job4': {'runner': 'kaggle/job4_runner.py', 'slug': 'gridrescue-job4-model-comparison',
              'title': 'GridRescue Job4 Model Comparison', 'gpu': False,
              'sources': [f'{USER}/gridrescue-job1-national-build', f'{USER}/gridrescue-job3-weather-build']},
+    'job5': {'runner': 'kaggle/job5_runner.py', 'slug': 'gridrescue-job5-context-build',
+             'title': 'GridRescue Job5 Context Build', 'gpu': False,
+             'sources': [f'{USER}/gridrescue-job1-national-build', f'{USER}/gridrescue-job3-weather-build']},
+    'job5_train': {'runner': 'kaggle/job5_train_runner.py', 'slug': 'gridrescue-job5-context-training',
+                   'title': 'GridRescue Job5 Context Training', 'gpu': True,
+                   'sources': [f'{USER}/gridrescue-job1-national-build', f'{USER}/gridrescue-job5-context-build']},
 }
 
 

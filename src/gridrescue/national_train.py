@@ -23,6 +23,7 @@ import pyarrow.compute as pc
 import pyarrow.dataset as ds
 from sklearn.metrics import average_precision_score, roc_auc_score
 
+from .context import HISTORY as CX_HISTORY, NEIGHBOURS as CX_NEIGHBOURS, SHARE as CX_SHARE
 from .weather import STATION as WX_STATION, WARN as WX_WARN
 
 HELD_OUT_STATES = {36: 'New York', 19: 'Iowa', 28: 'Mississippi', 16: 'Idaho'}
@@ -45,7 +46,8 @@ LOCAL = ['local_hour', 'local_weekday', 'local_month']
 UTC = ['hour_utc', 'weekday_utc', 'month_utc']
 CHANGE = ['n_changes_180m', 'n_increases_180m', 'n_change_pairs_180m']
 GEO = ['lat', 'lon']
-COLUMNS = CORE + LOCAL + UTC + CHANGE + GEO + WX_STATION + WX_WARN
+COLUMNS = CORE + LOCAL + UTC + CHANGE + GEO + WX_STATION + WX_WARN + CX_HISTORY + CX_SHARE + CX_NEIGHBOURS
+WEATHER = CORE + LOCAL + CHANGE + GEO + WX_STATION + WX_WARN
 VARIANTS = {
     'main': CORE + LOCAL + CHANGE + GEO,
     'utc_calendar': CORE + UTC + CHANGE + GEO,
@@ -54,10 +56,17 @@ VARIANTS = {
     'weather': CORE + LOCAL + CHANGE + GEO + WX_STATION + WX_WARN,
     'station_weather': CORE + LOCAL + CHANGE + GEO + WX_STATION,
     'nws_warnings': CORE + LOCAL + CHANGE + GEO + WX_WARN,
+    'context': WEATHER + CX_HISTORY + CX_SHARE + CX_NEIGHBOURS,
+    'weather_history': WEATHER + CX_HISTORY,
+    'weather_share': WEATHER + CX_SHARE,
+    'weather_neighbours': WEATHER + CX_NEIGHBOURS,
 }
 # Job 3 (weather) compares variants on identical rows; Job 2 runs are rebuilt from SIZES and the ablations.
 WEATHER_RUNS = [('main', 10_000_000), ('weather', 10_000_000), ('station_weather', 10_000_000),
                 ('nws_warnings', 10_000_000), ('main', None), ('weather', None)]
+# Job 5 adds outage context to the weather model; adoption is judged on the Q4 2020 tuning block, not on 2021.
+CONTEXT_RUNS = [('weather', 10_000_000), ('context', 10_000_000), ('weather_history', 10_000_000),
+                ('weather_share', 10_000_000), ('weather_neighbours', 10_000_000), ('weather', None), ('context', None)]
 PARAMS = {'objective': 'binary:logistic', 'eval_metric': 'aucpr', 'tree_method': 'hist', 'max_depth': 8,
           'learning_rate': 0.05, 'subsample': 0.8, 'colsample_bytree': 0.8, 'min_child_weight': 20,
           'reg_lambda': 1.0, 'max_bin': 256, 'seed': 17}
