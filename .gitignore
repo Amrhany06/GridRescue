@@ -110,3 +110,6 @@ Thumbs.db
 # Generated Kaggle kernels and downloaded run outputs
 /kaggle/build/
 /kaggle/results/
+
+# The frozen final model is versioned on purpose (models/final/metadata.json pins its SHA-256).
+!models/final/context_all.ubj
