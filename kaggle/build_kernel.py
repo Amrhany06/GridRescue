@@ -38,7 +38,7 @@ JOBS = {
                    'sources': [f'{USER}/gridrescue-job1-national-build', f'{USER}/gridrescue-job3-weather-build']},
     'job4': {'runner': 'kaggle/job4_runner.py', 'slug': 'gridrescue-job4-model-comparison',
              'title': 'GridRescue Job4 Model Comparison', 'gpu': False,
-             'sources': [f'{USER}/gridrescue-job1-national-build', f'{USER}/gridrescue-job3-weather-build']},
+             'sources': [f'{USER}/gridrescue-job1-national-build', f'{USER}/gridrescue-job5-context-build']},
     'job5': {'runner': 'kaggle/job5_runner.py', 'slug': 'gridrescue-job5-context-build',
              'title': 'GridRescue Job5 Context Build', 'gpu': False,
              'sources': [f'{USER}/gridrescue-job1-national-build', f'{USER}/gridrescue-job3-weather-build']},
