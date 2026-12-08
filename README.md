@@ -1,67 +1,158 @@
-# GridRescue
+# GridRescue: county power-outage escalation warning
 
-GridRescue is a university machine learning and Big Data project that estimates whether an **already reported county electricity outage** will escalate within the next three hours. The original Task 3 compared **Logistic Regression, Decision Tree, and Random Forest** and selected **Random Forest**. We later added **XGBoost** to the same project as part of a broader geographic and historical-feature study. XGBoost is the current experimental champion on that expanded benchmark. Final model selection across the two stages remains open.
+**Will this power outage get much worse in the next 3 hours?** GridRescue answers that for every US county with an
+outage, every 15 minutes. Apache Spark processes 96 million government outage records plus weather and storm-warning
+data, and an XGBoost model ranks outages by escalation risk. An interactive Streamlit dashboard shows the results,
+explains each prediction and lets you test "what if" scenarios.
 
-Start with the [technical project report](docs/PROJECT_TECHNICAL_REPORT.md) for the full three-model comparison, the XGBoost extension, and the remaining work.
+Course project for *Intro to Big Data* (Spark pipeline, EDA, dashboard) and *Machine Learning* (modelling and evaluation).
 
-## Data and notebooks
+| | 2021 (development check) | **2022 (one-time final test)** |
+|---|---:|---:|
+| Outage moments scored | 13.2 M | **13.8 M** |
+| Ranking quality (average precision, AP) | 0.276 | **0.278** |
+| Times better than guessing (AP ÷ escalation rate) | 3.8x | **3.6x** |
+| Same, on 4 states never used in training | 4.0x | **3.7x** |
+| Escalations caught at the frozen alert setting | 48% | **49%** |
+| Riskiest 1% of moments that really escalated | 56% | **57%** |
 
-Oak Ridge National Laboratory's EAGLE-I dataset records reported customers without power at 15-minute intervals. GridRescue uses **2018–2020 for training and chronological cross-validation** and **2021 for development evaluation**. The **2022 final holdout remains sealed**. A positive label requires the reported count to increase by at least the larger of 200 customers or 50% of the current count in any of the next 12 quarter-hour slots. Both classes require all 12 exact slots, so incomplete future coverage leaves the outcome unknown. [EAGLE-I archive](https://figshare.com/articles/dataset/24237376) · [Dataset paper](https://doi.org/10.1038/s41597-024-03095-5)
+The 2022 year was locked away for the whole project. The model, its alert cut-off and its probability correction were
+frozen first, then 2022 was scored exactly once ([how](#how-the-test-was-kept-honest)).
 
-| Course task | Executed evidence |
-| --- | --- |
-| **1. Cleaning and EDA** | Schema, missingness, duplicates, valid extremes, class balance, reporting coverage and exploratory charts. [Task 1 notebook](notebooks/task1_eda.ipynb) |
-| **2. Feature engineering and preprocessing** | 13 ordered numeric predictors, exact time lags, past-only windows, missingness flags, chronological splits and train-only Spark preprocessing. [Task 2 notebook](notebooks/task2_preprocessing.ipynb) |
-| **3. Modeling** | Algorithm research, default baselines, fold-local preprocessing, chronological CV, tuning, comparison, diagnostics and saved-pipeline reload. [Task 3 notebook](notebooks/task3_modeling.ipynb) |
+## Run the dashboard (5 minutes)
 
-The notebooks retain their saved tables and figures. The [notebook completion audit](reports/NOTEBOOK_COMPLETION_AUDIT.md) maps the outputs to the course requirements.
-
-## Original Task 3 results
-
-The models trained on 303,791 eligible reports from Los Angeles, Miami-Dade and Harris counties and were compared on the same 102,449 eligible 2021 reports. Average precision (AP) measures how well the scores rank positive cases across thresholds. The 2021 positive rate was 32.91%. Precision and recall below use a score strictly above 0.5.
-
-| Classifier | Configuration selected by training CV | 2021 AP | Precision | Recall |
-| --- | --- | ---: | ---: | ---: |
-| Logistic Regression | Default (`C=1`) | 0.378743 | 33.00% | 2.84% |
-| Decision Tree | Depth 12, minimum leaf 10, minimum split 2 | 0.468337 | 50.97% | 39.76% |
-| **Random Forest** | **100 trees, depth 12, minimum leaf 10** | **0.523669** | **55.53%** | **35.56%** |
-
-Task 3 selected Random Forest because it had the highest 2021 AP among the three configurations chosen by chronological CV. Its tuning improved AP from 0.479885 and reduced the train-to-development AP gap. Its recall at the fixed cutoff fell from 38.27% to 35.56%. The selected pipeline was refit on all 406,240 eligible development reports and saved with its fitted imputer, scaler and classifier. A fresh process reproduced all 100 fixture scores and decisions exactly. [Complete comparison](reports/modeling/comparison.csv) · [Frozen selection](reports/modeling/frozen_selection.json) · [Pipeline metadata](reports/modeling/frozen_pipeline.json) · [Reload evidence](reports/modeling/development_reload.json)
-
-## XGBoost extension and geographic testing
-
-The extension evaluated state and county FIPS encoding, expanded to 20 counties, and added up to three hours of past-history features. It compared Random Forest and CPU XGBoost variants on matched development rows. The experimental champion uses extended history, UTC hour and state, with 120 boosting rounds and depth 6. It trained on **1,053,328** eligible reports from 12 counties in 2018–2020 and scored **582,532** eligible 2021 reports from 20 counties, including four unseen counties in represented states and four in unseen New York.
-
-On those rows XGBoost reached **AP 0.411168, precision 34.00%, recall 56.45%, and accuracy 68.89%**. Its cutoff came from 890,035 chronological out-of-fold (OOF) scores, using the highest-accuracy cutoff that attained at least 60% recall on those earlier scores. The original Task 3 table uses a different cohort, feature set and decision rule. [Expanded comparison](reports/modeling/local_improvement/MODEL_COMPARISON.md) · [Geographic holdouts](reports/modeling/county_expansion/GENERALIZATION_REPORT.md) · [Precision–recall figure](reports/modeling/precision_diagnostic/results/precision_recall.png)
-
-The independent audit checked data lineage, temporal leakage, model integrity and geographic transfer. A no-fit replay reproduced the archived XGBoost metrics and cutoff. At a descriptive 60% recall, precision was 37.87% in seen counties, 29.65% in unseen counties in represented states, and 12.24% in unseen New York. Results apply to historically observed reports with complete subsequent coverage. Transfer to other states, calibrated risk and incident-level alert performance remain unverified. [Scientific audit](reports/modeling/independent_audit/MASTER_REMEDIATION_PLAN.md) · [Replay output](artifacts/post_audit_evaluation.json)
-
-## PySpark and the dashboard
-
-PySpark handled CSV ingestion, type and quality checks, quarantine, grouping, exact-time joins and window functions. The full development integrity scan parsed **96,222,547** records. The complete Bronze → Silver → Gold workflow ran on a 400,000-row source prefix and a separate 418,374-row three-county extract. The 20-county pilot subsequently built scoped Parquet and extended history. The full-source scan established input integrity counts, while feature and label materialization was verified on the bounded cohorts. [Pipeline source](src/gridrescue/pipeline.py) · [Full-source scan](reports/full_development_audit.json) · [Three-county audit](reports/windows/county/audit.json) · [Expanded data audit](reports/modeling/county_expansion/DATA_AUDIT.md)
-
-The existing Streamlit dashboard shows historical aggregates and filters. It can run with the small aggregate CSVs in the repository after dependency setup. The user-facing escalation prediction form is still pending. [Dashboard source](app/dashboard.py) · [Dashboard verification](reports/dashboard_verification.json)
-
-## Review and reproduction
-
-**Review from GitHub.** Open the three notebooks to inspect their saved outputs. The repository includes source, dependency pins, reports, figures and small reference fixtures, including the [100-row reload fixture](artifacts/modeling/development_reload_sample.parquet). The raw CSVs, generated Parquet stores, full archived row-level scores, native Windows Hadoop binaries and fitted model files are kept outside the review snapshot.
-
-**Run locally.** The recorded Windows environment used Python 3.12.14, Java 17 and PySpark 3.5.3. From the project root, run `powershell -NoProfile -File scripts/setup.ps1 -InstallDependencies` to create the Windows environment and apply the PySpark worker patch. The setup script uses the version ranges in `requirements.txt`. The dependency lock records the versions for exact reproduction. In the project environment, run `python -m streamlit run app/dashboard.py` to open the historical dashboard. [Setup script](scripts/setup.ps1) · [Dependency lock](requirements-lock.txt) · [Windows Spark notes](reports/WINDOWS_NATIVE_SPARK_FIX.md)
-
-**Rebuild the development inputs.** Obtain only the four **2018–2021** EAGLE-I CSVs and put them in `data/raw/`. Check hashes against the [source manifest](reports/source_manifest.json) and the [pinned archive reference](reports/modeling/cloud_expansion/source_manifest.json). The precise original download revision remains unverified. From the project root, with the project environment active and `src` on `PYTHONPATH`, the Windows Arrow-local path is:
+Requirements: Python 3.12 or newer. The dashboard needs no Spark or Java; it reads small result tables in
+`app/results/` and the frozen model in `models/final/`, both included in the repository.
 
 ```powershell
-python scripts/make_sample.py
-python scripts/extract_counties.py
-python scripts/run_pipeline.py --storage arrow-local
-python scripts/run_pipeline.py --scope county --storage arrow-local
-python scripts/verify_persistence.py --storage arrow-local
+git clone https://github.com/Amrhany06/GridRescue.git
+cd GridRescue
+python -m venv .venv
+.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+streamlit run app/dashboard.py
 ```
 
-The [notebook execution script](scripts/execute_notebooks.py) can run a notebook into a separate output directory. Executing Task 3 fits models. Scoring with the original frozen model requires the trusted local joblib file and its published metadata. Replaying the extension without fitting requires the exact archived development and OOF score files listed in the replay output. Full reproduction requires those local artifacts or the documented development rebuild. [Experiment reproduction](reports/modeling/local_improvement/REPRODUCE.md) · [Audit replay procedure](docs/ANTIGRAVITY_HANDOFF.md#environment-and-reproduction)
+Then open http://localhost:8501. Four pages:
 
-## Remaining work
+| Page | What it shows |
+|---|---|
+| **Overview** | The question, headline KPIs, the label definition and how the system works. |
+| **Try the model** | Pick a real outage moment, see the risk and the top reasons (SHAP), then change customers out, hour, storm warnings, wind or neighbouring outages and watch the risk move. |
+| **How good is it?** | Scorecard and confusion matrix, the **Final 2022 test** (with a group filter), comparison with other models, results by warning, hour and state (map and state lookup), calibration, and honest limits. |
+| **Data and method** | The five datasets with source links, an EDA view (escalation rate by hour, month, outage size or state), the Spark pipeline, missing-value handling, the fairness rules and which clues the model uses. |
 
-- **Partial:** The historical dashboard and local inference helper exist. The validated inference interface, explanation display and course demo remain open.
-- **Partial:** The Colab bundle and fixtures passed local preparation checks. Tier A Linux execution, checkpoint restore and resource measurements remain pending. [Cloud readiness](reports/modeling/cloud_expansion/READINESS.md)
-- **Planned:** Agree on a controlled comparison and final selection protocol with the TA. The separately authorized, once-only 2022 evaluation remains pending. [Current project status](docs/CURRENT_PROJECT_STATUS.md)
+Run the tests with `pytest tests/test_app_e2e.py` (10 end-to-end checks of every page, the 2022 tab, the what-if
+form and the explanations).
+
+## Data and attribution
+
+| Dataset | Source | Used for |
+|---|---|---|
+| **EAGLE-I** county outages, 15-minute, 2018-2022 | US DOE / Oak Ridge National Laboratory, [figshare 24237376](https://doi.org/10.6084/m9.figshare.24237376) | Customers out per county; the target |
+| EAGLE-I MCC (customers per county) | same release | Outage size as a share of the county |
+| ISD-Lite hourly weather, 1,650 stations | [NOAA NCEI](https://www.ncei.noaa.gov/pub/data/noaa/isd-lite/) | Temperature, dew point, wind, pressure, rain at the nearest station |
+| NWS watches and warnings | [Iowa Environmental Mesonet archive](https://mesonet.agron.iastate.edu/request/gis/watchwarn.phtml) | Tornado, thunderstorm, wind, winter, flood, heat, tropical warnings per county |
+| County adjacency | [US Census Bureau](https://www.census.gov/geographies/reference-files/time-series/geo/county-adjacency.html) | Neighbouring counties |
+
+Citation: Brelsford, C. et al. (2024). *A dataset of recorded electricity outages by United States county 2014-2022.*
+Scientific Data 11, 271. https://doi.org/10.1038/s41597-024-03095-5
+
+The raw files (about 1.1 GB per year) are not stored in this repository. The Kaggle jobs download them and check
+their published sizes and checksums before use.
+
+**Label.** A moment is positive if, within the next 12 fifteen-minute reports (3 hours), customers out reach at
+least *current + max(200, 50% of current)*. A moment is labelled only when all 12 future reports exist. 7.3% of
+2021 moments escalate, so the classes are very unbalanced.
+
+## How it works
+
+```
+EAGLE-I CSVs ──► Bronze (as published, checksummed)
+                 └► Silver (valid counts, 15-min grid, one row per county+time)      Spark
+                    └► Gold (63 past-only features + 3-hour label, per state)        Spark windows
+                       ├► + weather: nearest station, previous full hour             Spark joins
+                       ├► + warnings: NWS intervals exploded to 15-min slots         Spark explode + groupBy
+                       └► + context: 24 h history, county share, neighbours, state   Spark windows + joins
+                            └► XGBoost (2018-2020) ─► threshold + calibration (Q4 2020)
+                                 └► 2021 check ─► SHAP and error analysis ─► 2022 test, once
+```
+
+**Spark usage** (`src/gridrescue/national.py`, `weather.py`, `context.py`, `pipeline.py`): CSV ingestion with schema
+and type checks; filtering and quarantining invalid rows (6.6 M rejected, by reason); `Window` functions over county
+time series (lags, rolling mean, variance and max with `rangeBetween`, future-window labels); joins with weather
+station-hours (broadcast join for the station map), warning slots and neighbour counties; `groupBy` aggregations
+(warning slots, state totals, neighbour sums, metrics by group); `explode(sequence(...))` to turn warning intervals
+into 15-minute slots; Parquet output partitioned by state. The national build (all 3,036 counties, 2018-2021) takes
+about 75 minutes on a 4-core Kaggle machine.
+
+**Model.** XGBoost, 773 trees, 63 features in 9 groups (outage now and last 3 hours, last 24 hours, county size and
+share out, neighbours and state, station weather, NWS warnings, local time, location, change counts). Missing reports
+stay missing with yes/no flags; XGBoost handles them natively. The alert cut-off (0.122) was fixed on Q4 2020, and an
+isotonic correction makes the percentages trustworthy (2022 calibration error 0.47 points).
+
+**Model comparison** (same national 1.5 M-row sample, chronological cross-validation, then 2021):
+
+| Model | CV AP | 2021 AP |
+|---|---:|---:|
+| Simple rule (hour + size + recent change) | — | 0.140 |
+| Logistic Regression | 0.219 | 0.208 |
+| Random Forest (300 trees, depth 20) | 0.247 | 0.246 |
+| XGBoost (1,000 trees, depth 6) | **0.254** | **0.256** |
+| **GridRescue final** (XGBoost, all 28 M training rows, weather and context) | — | **0.276** |
+
+### How the test was kept honest
+
+1. **Only the past.** Every feature uses only information available at that moment.
+2. **Later years.** Train 2018-2020, tune on Q4 2020, check on 2021, test once on 2022.
+3. **Unseen places.** New York, Iowa, Mississippi and Idaho, plus a hashed 5% of other counties, were never used in
+   training.
+4. **Parity gate.** Before scoring 2022, the final job rebuilt 2021 from the raw files and confirmed it matched the
+   original 11,427,540 rows exactly. Otherwise it would have stopped without using up the test.
+
+## Repository map
+
+| Path | Contents |
+|---|---|
+| `app/` | Streamlit dashboard (`dashboard.py`, `views/`, `theme.py`) and its result tables (`results/`) |
+| `src/gridrescue/` | Spark pipeline (`pipeline.py`, `national.py`, `weather.py`, `context.py`), training (`national_train.py`, `compare.py`), calibration (`reliability.py`), SHAP (`explain.py`), final test (`final_test.py`), frozen model loader (`final_model.py`) |
+| `kaggle/` | `build_kernel.py` packages the sources into private Kaggle jobs 1-8; `results/` holds their downloaded outputs |
+| `models/final/` | The frozen booster, its metadata and reference rows |
+| `notebooks/` | Earlier course notebooks: Task 1 EDA, Task 2 preprocessing, Task 3 modelling (3-county pilot) |
+| `docs/REPORT.md` | The concise project report |
+| `scripts/collect_app_results.py` | Copies the small tables the dashboard needs from `kaggle/results/` |
+| `tests/` | Dashboard end-to-end tests and pipeline tests |
+
+## Reproduce the national results
+
+The heavy work runs as eight private Kaggle jobs (free 4-core CPU or GPU machines):
+
+```powershell
+python kaggle/build_kernel.py job1                 # writes kaggle/build/job1/
+python -m kaggle kernels push -p kaggle/build/job1
+```
+
+| Job | Does | Output |
+|---|---|---|
+| 1 | National Spark build 2018-2021: Bronze → Silver → Gold | 47.9 M labelled moments |
+| 2 | History-only XGBoost baseline | AP 0.233 |
+| 3 | Weather and warnings join, then with-vs-without training | AP 0.268 |
+| 4 | Logistic Regression vs Random Forest vs XGBoost, chronological CV | Comparison table |
+| 5 | Outage-context features, then the final model | AP 0.276 |
+| 6 | Calibration, ranked alerts, outage-size groups | Calibrator |
+| 7 | SHAP explanations, county-size check, error analysis | Explanation tables |
+| 8 | One-time 2022 test with parity gate | 2022 results |
+
+Each job reads the earlier jobs' outputs as kernel sources. Download outputs with
+`python -m kaggle kernels output <user>/<slug> -p kaggle/results/<job>`, then run
+`python scripts/collect_app_results.py` to refresh the dashboard tables.
+
+## Limitations
+
+- The model predicts **reported** growth: EAGLE-I counts what utilities report, which can lag, batch or stop.
+- County size is its strongest clue and it partly memorises familiar counties (AP −21% when sizes are shuffled within a
+  state, but only −2% on unseen states).
+- It is weaker at night and in dense, frequently disrupted grids (Puerto Rico, New England, New York).
+- At the chosen setting about 3 in 4 alerts are false alarms; short "worst first" lists are far more precise.
+
+A research project, not an operational warning service.
