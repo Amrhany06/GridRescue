@@ -28,28 +28,43 @@ def group_name(group):
     return 'Whole country' if group == 'all' else labels.GROUPS.get(group, group)
 
 
+def f1_score(precision, recall):
+    return 2 * precision * recall / (precision + recall)
+
+
 # ---------------------------------------------------------------- scorecard
 with tab['Scorecard']:
     accuracy = (cm['tp'] + cm['tn']) / final.rows
+    specificity = cm['tn'] / (cm['tn'] + cm['fp'])
     theme.kpis([
-        ('Ranking quality (AP)', f'{final.ap:.3f}', f'{final.ap / usual:.1f}x better than guessing ({usual:.3f})', 'good'),
-        ('Catches', f'{final.recall:.0%}', 'of all escalations get an alert', 'info'),
-        ('Alerts that are right', f'{final.precision:.0%}', 'about 1 in 4 alerts is a real escalation', 'warn'),
-        ('Accuracy', f'{accuracy:.1%}', 'see the warning below: accuracy alone misleads here', 'muted'),
+        ('Ranking quality (AP)', f'{final.ap:.3f}',
+         f'{final.ap / usual:.1f}x better than guessing ({usual:.3f})', 'good'),
+        ('Catches (Recall)', f'{final.recall:.0%}', 'of all escalations get an alert', 'info'),
+        ('Alerts that are right (Precision)', f'{final.precision:.0%}', 'about 1 in 4 alerts is a real escalation', 'warn'),
+        ('Right overall (Accuracy)', f'{accuracy:.1%}', 'see the warning below: accuracy alone misleads here', 'muted'),
+    ])
+    theme.kpis([
+        ('Balance (F1 score)', f'{f1_score(final.precision, final.recall):.2f}',
+         'harmonic mean of precision and recall, 0 to 1', 'info'),
+        ('Tells risky from calm (ROC-AUC)', f'{final.roc_auc:.3f}',
+         'chance a real escalation is ranked above a calm moment; 0.5 = guessing', 'good'),
+        ('Correctly quiet (Specificity)', f'{specificity:.0%}', 'of calm moments get no alert', 'muted'),
+        ('Trust in the % (Calibration error)', f'{f["ece_calibrated"] * 100:.2f} pts',
+         'average gap between predicted and real rates', 'good'),
     ])
     theme.callout('<b>Why not just use accuracy?</b> Only 7.3% of outage moments escalate, so a model that '
                   'always says "no" would be 92.7% accurate and completely useless. That is why we judge the model '
                   'by how well it <i>ranks</i> risky moments (AP) and by how many escalations it catches.', 'warn')
 
-    theme.section('Out of 2021, what happened?', 'Each outage moment ends in one of four boxes.')
+    theme.section('Out of 2021, what happened? (Confusion matrix)', 'Each outage moment ends in one of four boxes.')
     c1, c2 = st.columns([1, 1], gap='large')
     with c1:
         boxes = pd.DataFrame([
-            ('Alert', 'Escalated', cm['tp'], 'Caught it'), ('Alert', 'Did not', cm['fp'], 'False alarm'),
-            ('No alert', 'Escalated', cm['fn'], 'Missed it'), ('No alert', 'Did not', cm['tn'], 'Correctly quiet')],
+            ('Alert', 'Escalated', cm['tp'], 'Caught it (TP)'), ('Alert', 'Did not', cm['fp'], 'False alarm (FP)'),
+            ('No alert', 'Escalated', cm['fn'], 'Missed it (FN)'), ('No alert', 'Did not', cm['tn'], 'Correctly quiet (TN)')],
             columns=['Model said', 'Reality', 'Moments', 'Outcome'])
         boxes['text'] = boxes.Outcome + '\n' + boxes.Moments.map('{:,}'.format)
-        tone = alt.Scale(domain=['Caught it', 'False alarm', 'Missed it', 'Correctly quiet'],
+        tone = alt.Scale(domain=['Caught it (TP)', 'False alarm (FP)', 'Missed it (FN)', 'Correctly quiet (TN)'],
                          range=['#166534', '#7C2D12', '#7F1D1D', '#1E293B'])
         base = alt.Chart(boxes).encode(x=alt.X('Reality:N', sort=['Escalated', 'Did not'], title='What really happened',
                                                axis=alt.Axis(labelAngle=0, orient='top')),
@@ -75,7 +90,7 @@ with tab['Scorecard']:
                   'If you only look at the riskiest moments, alerts are far more reliable. You choose the trade-off.')
     ranked['List'] = ranked.top_share.map(lambda x: f'Top {x:.1%}'.replace('.0%', '%'))
     long = ranked.melt(id_vars=['List', 'top_share'], value_vars=['precision', 'recall'], var_name='m', value_name='v')
-    long['m'] = long.m.map({'precision': 'Alerts that are right', 'recall': 'Escalations caught'})
+    long['m'] = long.m.map({'precision': 'Alerts that are right (Precision)', 'recall': 'Escalations caught (Recall)'})
     chart = alt.Chart(long).mark_bar(cornerRadiusEnd=3).encode(
         x=alt.X('List:N', sort=list(ranked.List), title='How much of the riskiest list you act on', axis=alt.Axis(labelAngle=0)),
         xOffset='m:N', y=alt.Y('v:Q', title=None, axis=alt.Axis(format='%')),
@@ -105,10 +120,19 @@ if test:
         theme.kpis([
             ('Better than guessing', f'{r22.ap / r22.prevalence:.1f}x',
              f'2021: {r21.ap / r21.prevalence:.1f}x · AP {r22.ap:.3f} (2021: {r21.ap:.3f})', 'good'),
-            ('Catches', f'{r22.recall:.0%}', f'of escalations (2021: {r21.recall:.0%})', 'info'),
-            ('Alerts that are right', f'{r22.precision:.0%}', f'2021: {r21.precision:.0%}', 'warn'),
+            ('Catches (Recall)', f'{r22.recall:.0%}', f'of escalations (2021: {r21.recall:.0%})', 'info'),
+            ('Alerts that are right (Precision)', f'{r22.precision:.0%}', f'2021: {r21.precision:.0%}', 'warn'),
             ('Outage moments', f'{r22.rows / 1e6:.2f} M' if r22.rows >= 1e6 else f'{r22.rows:,.0f}',
              f'{r22.positives:,.0f} escalated ({r22.prevalence:.1%})', 'muted'),
+        ])
+        c21 = data.confusion(r21)
+        theme.kpis([
+            ('Balance (F1 score)', f'{r22.f1:.2f}', f'2021: {f1_score(r21.precision, r21.recall):.2f}', 'info'),
+            ('Tells risky from calm (ROC-AUC)', f'{r22.roc_auc:.3f}', f'2021: {r21.roc_auc:.3f}', 'good'),
+            ('Right overall (Accuracy)', f'{r22.accuracy:.1%}',
+             f'2021: {(c21["tp"] + c21["tn"]) / r21.rows:.1%} · misleading alone', 'muted'),
+            ('Correctly quiet (Specificity)', f'{r22.tn / (r22.tn + r22.fp):.0%}',
+             f'2021: {c21["tn"] / (c21["tn"] + c21["fp"]):.0%}', 'muted'),
         ])
 
         theme.section('Did it hold up?', 'Times better than guessing, 2021 next to 2022, for the main groups.')
@@ -171,8 +195,8 @@ if test:
                                            f'<b>{top.precision[0.001]:.0%}</b>, against {test["prevalence_2022"]:.1%} '
                                            'on average.</p>')
         with c2:
-            theme.card('Can you still trust the %?', f'<p>Yes. In 2022 the average gap between predicted and real '
-                                                     f'rates was <b>{cal["ece_calibrated"] * 100:.2f} points</b> '
+            theme.card('Can you still trust the %?', f'<p>Yes. In 2022 the average gap between '
+                                                     f'predicted and real rates was <b>{cal["ece_calibrated"] * 100:.2f} points</b> '
                                                      f'(2021: {f["ece_calibrated"] * 100:.2f}).</p>')
 
 # ---------------------------------------------------------------- comparison
@@ -199,13 +223,31 @@ with tab['Against other models']:
     st.altair_chart((bars + values + guess).properties(height=260), width='stretch')
     st.caption(f'Dashed line: guessing ({usual:.3f}).')
 
+    theme.section('Every score, every model (2021)',
+                  'Each model uses its own alert cut-off, set in advance on late 2020 to catch about half of '
+                  'escalations. AP and ROC-AUC do not depend on a cut-off.')
+    full = [(labels.MODELS[r.model] + ' (sample)', r.ap, r.roc_auc, r.at_threshold_precision, r.at_threshold_recall,
+             r.at_threshold_f1, r.at_threshold_accuracy) for r in cmp[cmp.group == 'all'].itertuples()]
+    full.append(('GridRescue final model', final.ap, final.roc_auc, final.precision, final.recall,
+                 f1_score(final.precision, final.recall), (cm['tp'] + cm['tn']) / final.rows))
+    st.dataframe(pd.DataFrame(full, columns=[
+        'Model', 'Ranking quality (AP)', 'Tells risky from calm (ROC-AUC)', 'Alerts that are right (Precision)',
+        'Catches (Recall)', 'Balance (F1 score)', 'Right overall (Accuracy)']).sort_values('Ranking quality (AP)',
+        ascending=False).style.format({c: '{:.3f}' for c in ['Ranking quality (AP)', 'Tells risky from calm (ROC-AUC)',
+                                                             'Balance (F1 score)']} |
+                                      {c: '{:.1%}' for c in ['Alerts that are right (Precision)', 'Catches (Recall)',
+                                                             'Right overall (Accuracy)']}),
+                 hide_index=True, width='stretch')
+
     cv = data.table('model_comparison_cv')
     best = cv.sort_values('cv_ap_mean', ascending=False).drop_duplicates('model')
     c1, c2, c3 = st.columns(3)
     for col, r in zip((c1, c2, c3), best.itertuples()):
         with col:
             theme.card(labels.MODELS[r.model],
-                       f'<p>Cross-validated AP <b class="gr-num">{r.cv_ap_mean:.3f} ± {r.cv_ap_sd:.3f}</b><br>'
+                       f'<p>Cross-validated AP '
+                       f'<b class="gr-num">{r.cv_ap_mean:.3f} ± {r.cv_ap_sd:.3f}</b><br>'
+                       f'Cross-validated ROC-AUC {r.cv_roc_auc_mean:.3f}<br>'
                        f'Training time {r.fit_seconds_mean:,.0f} s per fold<br>'
                        f'On its own training data: AP {r.train_ap_mean:.3f}</p>')
     theme.callout('<b>Why XGBoost won:</b> highest score in every time-based test, 5x faster to train than Random '
@@ -220,11 +262,11 @@ with tab['Where it works']:
     warn = data.table('errors_by_warning')
     warn['Warning'] = warn.warning_active.map(labels.WARNING_GROUPS)
     chart = alt.Chart(warn).mark_bar(cornerRadiusEnd=4, height=20).encode(
-        x=alt.X('recall:Q', title='Escalations caught', axis=alt.Axis(format='%'), scale=alt.Scale(domain=[0, 1])),
+        x=alt.X('recall:Q', title='Escalations caught (Recall)', axis=alt.Axis(format='%'), scale=alt.Scale(domain=[0, 1])),
         y=alt.Y('Warning:N', sort='-x', title=None, axis=alt.Axis(labelLimit=220)),
         color=alt.condition(alt.datum.warning_active == 'none', alt.value('#475569'), alt.value(theme.ACCENT)),
         tooltip=['Warning', alt.Tooltip('rows:Q', format=',', title='moments'), alt.Tooltip('recall:Q', format='.0%'),
-                 alt.Tooltip('precision:Q', format='.0%', title='alerts right'), alt.Tooltip('ap:Q', format='.3f')])
+                 alt.Tooltip('precision:Q', format='.0%', title='alerts right (precision)'), alt.Tooltip('ap:Q', format='.3f')])
     st.altair_chart(chart.properties(height=320), width='stretch')
 
     theme.section('Time of day', 'Best in the early morning, weakest in the middle of the night.')
@@ -243,8 +285,8 @@ with tab['Where it works']:
     s = states.loc[state]
     theme.kpis([
         ('Better than guessing', f'{s.ap / s.prevalence:.1f}x', f'AP {s.ap:.3f}', 'good'),
-        ('Catches', f'{s.recall:.0%}', 'of escalations', 'info'),
-        ('Alerts that are right', f'{s.precision:.0%}', 'at the national alert setting', 'warn'),
+        ('Catches (Recall)', f'{s.recall:.0%}', 'of escalations', 'info'),
+        ('Alerts that are right (Precision)', f'{s.precision:.0%}', 'at the national alert setting', 'warn'),
         ('Outage moments', f'{s.rows:,.0f}', f'{s.positives:,.0f} escalated ({s.prevalence:.1%})', 'muted'),
     ])
 
@@ -296,7 +338,7 @@ with tab['Honest limits']:
     with c1:
         theme.card('It partly recognises counties by their size',
                    f'<p>County size is its strongest clue. When we shuffled sizes between counties of the same '
-                   f'state, accuracy (AP) fell <b>{-size.relative_change_mean["seen_counties"]:.0%}</b> on counties it '
+                   f'state, ranking quality (AP) fell <b>{-size.relative_change_mean["seen_counties"]:.0%}</b> on counties it '
                    f'trained on, <b>{-size.relative_change_mean["unseen_counties_seen_states"]:.0%}</b> on new '
                    f'counties and only <b>{-size.relative_change_mean["unseen_states"]:.0%}</b> on new states. So it '
                    'partly memorises familiar counties, but its results on new places do not depend on that. '
