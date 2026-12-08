@@ -1,6 +1,8 @@
 # GridRescue: county power-outage escalation warning
 
-![The GridRescue dashboard: pick a real outage moment and see the model's escalation risk](docs/img/dashboard.png)
+**Live dashboard: [gridrescue.streamlit.app](https://gridrescue.streamlit.app)**
+
+[![The GridRescue dashboard: pick a real outage moment and see the model's escalation risk](docs/img/dashboard.png)](https://gridrescue.streamlit.app)
 
 **Will this power outage get much worse in the next 3 hours?** GridRescue answers that for every US county with an
 outage, every 15 minutes. Apache Spark processes 96 million government outage records plus weather and storm-warning
@@ -22,6 +24,8 @@ The 2022 year was locked away for the whole project. The model, its alert cut-of
 frozen first, then 2022 was scored exactly once ([how](#how-the-test-was-kept-honest)).
 
 ## Run the dashboard (5 minutes)
+
+The quickest way is the live version at **https://gridrescue.streamlit.app**. To run it on your own machine:
 
 Requirements: Python 3.12 or newer. The dashboard needs no Spark or Java; it reads small result tables in
 `app/results/` and the frozen model in `models/final/`, both included in the repository.
