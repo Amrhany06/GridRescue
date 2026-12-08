@@ -1,5 +1,7 @@
 # GridRescue: county power-outage escalation warning
 
+![The GridRescue dashboard: pick a real outage moment and see the model's escalation risk](docs/img/dashboard.png)
+
 **Will this power outage get much worse in the next 3 hours?** GridRescue answers that for every US county with an
 outage, every 15 minutes. Apache Spark processes 96 million government outage records plus weather and storm-warning
 data, and an XGBoost model ranks outages by escalation risk. An interactive Streamlit dashboard shows the results,
