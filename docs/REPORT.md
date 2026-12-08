@@ -77,19 +77,25 @@ The dashboard's *Data and method* page shows these patterns interactively.
 - New York, Iowa, Mississippi and Idaho, plus a hashed 5% of other counties, are never used in training, to measure
   how well the model transfers to new places.
 
-**Model choice.** On a national 1.5 M-row sample with chronological cross-validation and a small grid per model:
+**Model choice.** Three different algorithms were compared on the same national 1.5 M-row sample and the same
+features. Each was first trained with default settings, then with a small documented grid. Cross-validation is
+chronological: train on earlier years, validate on the next (folds 2019 and 2020).
 
-| Model | CV AP | 2021 AP |
-|---|---:|---:|
-| Simple lookup rule (hour, size, recent change) | — | 0.140 |
-| Logistic Regression | 0.219 | 0.208 |
-| Random Forest | 0.247 | 0.246 |
-| XGBoost | **0.254** | **0.256** |
+| Model | Default CV AP | Tuned CV AP (mean ± SD) | Best setting | Train AP | 2021 AP | Fit time |
+|---|---:|---:|---|---:|---:|---:|
+| Simple lookup rule (hour, size, recent change) | — | — | — | — | 0.140 | — |
+| Logistic Regression | 0.219 | 0.219 ± 0.009 | default (C = 0.1, 10, balanced weights no better) | 0.21 | 0.208 | 16 s |
+| Random Forest | 0.225 | 0.247 ± 0.010 | 300 trees, depth 20, min leaf 20 | 0.81 | 0.246 | 392 s |
+| XGBoost | 0.219 | **0.254 ± 0.021** | 1,000 trees, rate 0.03, depth 6, subsample 0.8 | 0.64 | **0.256** | 79 s |
 
-XGBoost won every time-based comparison, trained about 5 times faster than Random Forest, and handles missing values
-natively.
+- Default Random Forest overfitted badly: AP 1.00 on its own training data, 0.225 in validation. Limiting depth and
+  leaf size fixed it.
+- XGBoost won every time-based comparison, trained about 5 times faster than Random Forest, and handles missing
+  values natively.
+- The 1.5 M sample chose the algorithm. The full 28 M-row model keeps one fixed setting for all feature comparisons
+  (depth 8, learning rate 0.05, subsample 0.8), with the number of trees set by early stopping on Q4 2020.
 
-**Feature growth.** Each feature group was kept only if it improved the Q4 2020 tuning score.
+**Feature growth.** Feature groups were added one at a time; AP on 2021 (the check year):
 - History only: 0.233.
 - Adding weather and warnings: 0.268.
 - Adding outage context: **0.276**.

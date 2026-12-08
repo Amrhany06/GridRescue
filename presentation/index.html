@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GridRescue: will this outage get worse?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,600;6..72,700&family=Fira+Sans:wght@400;500;600&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Design system (ui-ux-pro-max: Editorial Grid / Magazine, dark mode, same palette as the dashboard)
+   bg #0B1220 · ink #E8EEF7 · muted #9AA8BD · power/amber #FBBF24 · model/sky #38BDF8 · escalation/red #F87171 · calm #4ADE80
+   Newsreader = headlines, Fira Sans = body, Fira Code = numbers and labels. All text pairs pass WCAG AA on the background. */
+:root{
+  --bg:#0B1220; --panel:#111A2C; --panel-2:#16213A; --rule:#25324A; --rule-2:#33415C;
+  --ink:#E8EEF7; --muted:#9AA8BD; --faint:#6B7A92;
+  --amber:#FBBF24; --amber-soft:rgba(251,191,36,.12); --sky:#38BDF8; --sky-soft:rgba(56,189,248,.12);
+  --red:#F87171; --red-soft:rgba(248,113,113,.14); --green:#4ADE80; --violet:#A78BFA;
+  --serif:'Newsreader',Georgia,'Times New Roman',serif;
+  --sans:'Fira Sans','Segoe UI',system-ui,sans-serif;
+  --mono:'Fira Code',Consolas,'Courier New',monospace;
+  --ease:cubic-bezier(.2,.7,.2,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#060B15;color:var(--ink);font-family:var(--sans);overflow:hidden}
+.viewport{position:fixed;inset:0;overflow:hidden}
+.stage{width:1600px;height:900px;position:absolute;left:50%;top:50%;transform-origin:center center}
+.slide{position:absolute;inset:0;background:var(--bg);padding:72px 96px 84px;display:none;overflow:hidden}
+.slide.active{display:block}
+/* faint engineering grid: the "visible grid" of the editorial style */
+.slide::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:linear-gradient(var(--rule) 1px,transparent 1px),linear-gradient(90deg,var(--rule) 1px,transparent 1px);
+  background-size:100px 100px;opacity:.18;mask-image:radial-gradient(ellipse at 70% 30%,#000 0%,transparent 70%)}
+.slide>*{position:relative}
+
+/* running header and footer */
+.kicker{font-family:var(--mono);font-size:15px;letter-spacing:.14em;text-transform:uppercase;color:var(--amber);display:flex;gap:18px;align-items:center}
+.kicker .n{color:var(--ink);background:var(--amber-soft);border:1px solid rgba(251,191,36,.35);padding:3px 9px}
+.kicker::after{content:"";flex:1;height:1px;background:var(--rule-2)}
+.foot{position:absolute;left:96px;right:96px;bottom:30px;display:flex;justify-content:space-between;font-family:var(--mono);font-size:13px;color:var(--faint);letter-spacing:.08em}
+.foot b{color:var(--muted);font-weight:500}
+
+h1,h2{font-family:var(--serif);font-weight:600;letter-spacing:-.015em;line-height:1.04}
+h2{font-size:64px;margin-top:26px;max-width:1250px}
+h2 em,h1 em{font-style:italic;color:var(--amber);font-weight:600}
+.lede{font-size:25px;line-height:1.5;color:var(--muted);max-width:1050px;margin-top:20px}
+.lede b{color:var(--ink);font-weight:500}
+p,li{font-size:22px;line-height:1.5}
+.muted{color:var(--muted)} .amber{color:var(--amber)} .sky{color:var(--sky)} .red{color:var(--red)} .green{color:var(--green)}
+.mono{font-family:var(--mono)}
+.label{font-family:var(--mono);font-size:14px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+
+/* grid helpers */
+.g{display:grid;gap:28px}
+.c2{grid-template-columns:1fr 1fr} .c3{grid-template-columns:repeat(3,1fr)} .c4{grid-template-columns:repeat(4,1fr)}
+.c75{grid-template-columns:7fr 5fr} .c57{grid-template-columns:5fr 7fr} .c84{grid-template-columns:8fr 4fr}
+.mt-s{margin-top:22px}.mt{margin-top:40px}.mt-l{margin-top:58px}
+
+/* cards and big numbers */
+.card{background:var(--panel);border:1px solid var(--rule);padding:26px 28px}
+.card.top-amber{border-top:3px solid var(--amber)} .card.top-sky{border-top:3px solid var(--sky)}
+.card.top-red{border-top:3px solid var(--red)} .card.top-green{border-top:3px solid var(--green)}
+.big{font-family:var(--mono);font-weight:600;font-size:64px;letter-spacing:-.03em;line-height:1}
+.big small{font-size:.45em;color:var(--muted);font-weight:500;margin-left:4px}
+.cap{font-size:18px;color:var(--muted);line-height:1.45;margin-top:10px}
+.cap b{color:var(--ink);font-weight:500}
+
+/* pull quote */
+.pull{border-left:4px solid var(--amber);padding:6px 0 6px 28px;font-family:var(--serif);font-size:34px;line-height:1.3;font-style:italic}
+
+/* bars */
+.bars{display:flex;flex-direction:column;gap:13px}
+.bar{display:grid;grid-template-columns:var(--lw,250px) 1fr 84px;align-items:center;gap:16px;font-size:19px}
+.bar .t{height:26px;background:var(--panel-2);position:relative}
+.bar .f{position:absolute;inset:0 auto 0 0;background:var(--sky);width:calc(var(--v)*1%);transition:width .9s var(--ease)}
+.bar .v{font-family:var(--mono);text-align:right;font-size:18px}
+.bar.hl .f{background:var(--amber)} .bar.red .f{background:var(--red)} .bar.dim .f{background:#3A4A66}
+
+/* tables */
+table{border-collapse:collapse;width:100%;font-size:20px}
+th{font-family:var(--mono);font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);font-weight:500;text-align:left;padding:10px 14px;border-bottom:1px solid var(--rule-2)}
+td{padding:13px 14px;border-bottom:1px solid var(--rule)}
+td.n,th.n{text-align:right;font-family:var(--mono)}
+tr.win td{background:var(--amber-soft)} tr.win td:first-child{box-shadow:inset 3px 0 var(--amber)}
+
+/* code */
+pre{font-family:var(--mono);font-size:16.5px;line-height:1.6;background:#070D19;border:1px solid var(--rule);padding:20px 22px;color:#C9D4E5;white-space:pre;overflow:hidden}
+.k{color:var(--violet)} .s{color:var(--green)} .f{color:var(--sky)} .cm{color:var(--faint);font-style:italic}
+
+/* pills */
+.pill{display:inline-block;font-family:var(--mono);font-size:14px;padding:4px 10px;border:1px solid var(--rule-2);color:var(--muted);margin:0 6px 8px 0}
+.pill.on{border-color:var(--amber);color:var(--amber)}
+
+/* step-in animation (respects reduced motion) */
+.rise{opacity:0;transform:translateY(14px);transition:opacity .5s var(--ease),transform .5s var(--ease)}
+.slide.active .rise{opacity:1;transform:none}
+.slide.active .rise:nth-child(2){transition-delay:.06s}.slide.active .rise:nth-child(3){transition-delay:.12s}
+.slide.active .rise:nth-child(4){transition-delay:.18s}.slide.active .rise:nth-child(5){transition-delay:.24s}
+.slide.active .rise:nth-child(6){transition-delay:.3s}
+@media (prefers-reduced-motion:reduce){.rise{opacity:1;transform:none;transition:none}.bar .f{transition:none}}
+
+/* chrome: progress, counter, notes */
+.progress{position:fixed;left:0;top:0;height:3px;background:var(--amber);transition:width .3s var(--ease);z-index:5}
+.hud{position:fixed;right:18px;bottom:14px;font-family:var(--mono);font-size:13px;color:var(--faint);z-index:5;display:flex;gap:8px;align-items:center;background:rgba(6,11,21,.9);padding:6px;transition:opacity .25s}
+.hud.idle{opacity:0}.hud:focus-within{opacity:1}
+.hud button{background:transparent;border:1px solid var(--rule-2);color:var(--muted);font-family:var(--mono);font-size:13px;min-width:40px;min-height:36px;cursor:pointer;padding:0 10px}
+.hud button:hover{border-color:var(--amber);color:var(--amber)}
+.hud button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.notes{position:fixed;left:0;right:0;bottom:0;max-height:34vh;overflow:auto;background:rgba(7,13,25,.97);border-top:2px solid var(--amber);padding:18px 28px 60px;font-size:18px;line-height:1.55;color:var(--ink);display:none;z-index:4}
+.notes.show{display:block}
+.notes .label{margin-bottom:6px}
+.speaker{display:none}
+
+/* print: one slide per page, for a PDF copy */
+@media print{
+  @page{size:1600px 900px;margin:0}
+  html,body{overflow:visible;background:var(--bg)}
+  .viewport{position:static;display:block}.stage{position:static;transform:none!important;width:1600px;height:auto}
+  .slide{display:block;position:relative;page-break-after:always;break-after:page}
+  .slide:last-child{page-break-after:auto;break-after:auto}
+  .rise{opacity:1;transform:none}.progress,.hud,.notes{display:none}
+}
+</style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+<div class="viewport"><div class="stage" id="stage">
+
+<!-- 1 · TITLE -->
+<section class="slide" data-title="Title">
+  <div class="kicker rise"><span>GridRescue</span><span class="muted">Intro to Big Data · Machine Learning</span></div>
+  <div class="g c75" style="margin-top:70px;align-items:end">
+    <div>
+      <h1 class="rise" style="font-size:92px">Will this power outage get <em>much worse</em> in the next 3 hours?</h1>
+      <p class="lede rise" style="margin-top:34px">A Spark pipeline over <b>96 million</b> US outage reports, plus weather and storm warnings, and a model that ranks every county with an outage by its risk of escalating, every 15 minutes.</p>
+    </div>
+    <div class="rise">
+      <svg viewBox="0 -20 420 330" width="420" height="330" aria-hidden="true">
+        <!-- 12 future 15-minute slots; the outage crosses the escalation line -->
+        <line x1="0" y1="120" x2="420" y2="120" stroke="#FBBF24" stroke-dasharray="6 6" stroke-width="2"/>
+        <text x="0" y="108" fill="#FBBF24" font-family="Fira Code" font-size="14">escalation line</text>
+        <g fill="#38BDF8">
+          <rect x="0" y="200" width="26" height="100"/><rect x="35" y="196" width="26" height="104"/>
+          <rect x="70" y="190" width="26" height="110"/><rect x="105" y="176" width="26" height="124"/>
+          <rect x="140" y="160" width="26" height="140"/><rect x="175" y="146" width="26" height="154"/>
+        </g>
+        <g fill="#F87171">
+          <rect x="210" y="116" width="26" height="184"/><rect x="245" y="92" width="26" height="208"/>
+          <rect x="280" y="70" width="26" height="230"/><rect x="315" y="58" width="26" height="242"/>
+          <rect x="350" y="40" width="26" height="260"/><rect x="385" y="30" width="26" height="270"/>
+        </g>
+      </svg>
+    </div>
+  </div>
+  <div class="foot"><span><b>Amr Hany</b> · final project</span><span>EAGLE-I · NOAA · NWS · US Census · 2018–2022</span></div>
+  <div class="speaker">Hello. My project is GridRescue. The question is simple: when a county has a power outage, will it get much worse in the next three hours? I built a Spark pipeline over 96 million government outage reports, added weather and storm warnings, and trained a model that ranks every outage in the country by risk, every 15 minutes.</div>
+</section>
+
+<!-- 2 · PROBLEM -->
+<section class="slide" data-title="Problem">
+  <div class="kicker rise"><span class="n">01</span><span>The problem</span></div>
+  <h2 class="rise">A storm hits. Hundreds of counties report outages. <em>Which ones should crews watch first?</em></h2>
+  <div class="g c3 mt-l">
+    <div class="card top-sky rise"><div class="label">Most outages</div><div class="big mt-s">stay small</div><p class="cap">A few hundred customers, fixed within the hour. Watching them all wastes crews.</p></div>
+    <div class="card top-red rise"><div class="label">Some outages</div><div class="big mt-s">explode</div><p class="cap">They grow into thousands of customers. Catching them <b>early</b> is what matters.</p></div>
+    <div class="card top-amber rise"><div class="label">How rare?</div><div class="big mt-s">7.3<small>%</small></div><p class="cap">of outage moments escalate. A rare event, so the task is <b>ranking</b>: put the risky ones at the top.</p></div>
+  </div>
+  <p class="lede rise mt">Who uses it: <b>utility control rooms and emergency managers</b> deciding where to send crews and attention during a storm.</p>
+  <div class="foot"><span>GridRescue</span><span>02</span></div>
+  <div class="speaker">During a storm, a control room might see hundreds of counties with outages at the same time. Most stay small. A few grow into big events. If you can tell which ones early, you send crews and attention to the right places. Only 7.3 percent of outage moments escalate, so this is a rare-event ranking problem.</div>
+</section>
+
+<!-- 3 · LABEL -->
+<section class="slide" data-title="The label">
+  <div class="kicker rise"><span class="n">02</span><span>What exactly we predict</span></div>
+  <h2 class="rise">"Much worse" has a <em>precise</em> definition</h2>
+  <div class="g c57 mt-l" style="align-items:center">
+    <div class="rise">
+      <div class="pull">Within the next <span class="amber">12</span> fifteen-minute reports, customers out reach <span class="amber">current + max(200, 50% of current)</span>.</div>
+      <ul class="mt" style="list-style:none;display:flex;flex-direction:column;gap:14px">
+        <li><span class="mono amber">200 floor</span> &nbsp;ignores small flickers</li>
+        <li><span class="mono amber">50% rule</span> &nbsp;scales with the outage size</li>
+        <li><span class="mono amber">no gaps</span> &nbsp;labelled only if all 12 future reports exist, so a gap never becomes a fake "no"</li>
+      </ul>
+    </div>
+    <div class="g c2 rise">
+      <div class="card top-red"><div class="label">Escalates</div><div class="big mt-s" style="font-size:44px">1,000 → 1,600</div><p class="cap">+600 is over both +500 and +200: <b class="red">positive</b></p></div>
+      <div class="card top-green"><div class="label">Does not</div><div class="big mt-s" style="font-size:44px">1,000 → 1,400</div><p class="cap">+400 falls short of +500: <b class="green">negative</b></p></div>
+      <div class="card" style="grid-column:span 2"><div class="label">Task type</div><p class="mt-s">Binary <b>classification</b>, judged as a <b>ranking</b> problem with heavy class imbalance (7.3% positive).</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>GridRescue</span><span>03</span></div>
+  <div class="speaker">Here is the exact target. A moment is positive if, within the next three hours, the count reaches the current value plus the larger of 200 or 50 percent. The 200 floor ignores flickers; the 50 percent scales with size. And I only label a moment when all 12 future reports exist, so missing data never turns into a fake negative.</div>
+</section>
+
+<!-- 4 · DATA -->
+<section class="slide" data-title="Data">
+  <div class="kicker rise"><span class="n">03</span><span>Data collection</span></div>
+  <h2 class="rise">Five public datasets, joined by <em>county and time</em></h2>
+  <table class="mt rise">
+    <thead><tr><th>Dataset</th><th>Source</th><th class="n">Scale</th><th>Gives us</th></tr></thead>
+    <tbody>
+      <tr class="win"><td><b>EAGLE-I</b> county outages, 15-min</td><td class="muted">US DOE / Oak Ridge National Lab</td><td class="n">96.2 M rows</td><td>Customers out; the target</td></tr>
+      <tr><td>EAGLE-I MCC</td><td class="muted">same release</td><td class="n">3,036 counties</td><td>Customers per county</td></tr>
+      <tr><td>ISD-Lite hourly weather</td><td class="muted">NOAA NCEI</td><td class="n">1,650 stations</td><td>Wind, rain, pressure, temperature</td></tr>
+      <tr><td>Watches and warnings</td><td class="muted">NWS via Iowa Env. Mesonet</td><td class="n">~400 K / year</td><td>Tornado, storm, flood, winter…</td></tr>
+      <tr><td>County adjacency</td><td class="muted">US Census Bureau</td><td class="n">2010 + 2023</td><td>Which counties border which</td></tr>
+    </tbody>
+  </table>
+  <p class="cap rise mt-s">Brelsford et al. (2024), <i>Scientific Data</i> 11, 271 · doi.org/10.6084/m9.figshare.24237376 · Raw files are checked against published sizes and checksums before use.</p>
+  <div class="foot"><span>GridRescue</span><span>04</span></div>
+  <div class="speaker">The core dataset is EAGLE-I from Oak Ridge National Laboratory: customers out per county every 15 minutes, 96 million rows for 2018 to 2021. I added customers per county, hourly weather from 1,650 NOAA stations, every National Weather Service warning, and the Census list of neighbouring counties.</div>
+</section>
+
+<!-- 5 · WHY SPARK -->
+<section class="slide" data-title="Why Spark">
+  <div class="kicker rise"><span class="n">04</span><span>Why this needs Big Data tools</span></div>
+  <h2 class="rise">Too big and too <em>ordered</em> for pandas</h2>
+  <div class="g c4 mt-l">
+    <div class="card top-amber rise"><div class="big">96.2<small>M</small></div><p class="cap">raw outage rows scanned, 2018–2021</p></div>
+    <div class="card top-amber rise"><div class="big">1.1<small>GB</small></div><p class="cap">of CSV for each single year</p></div>
+    <div class="card top-sky rise"><div class="big">47.9<small>M</small></div><p class="cap">labelled moments, each with 63 features</p></div>
+    <div class="card top-sky rise"><div class="big">75<small>min</small></div><p class="cap">national build on a 4-core Kaggle machine</p></div>
+  </div>
+  <div class="g c2 mt">
+    <p class="rise">Every feature needs the <b>ordered history of one county</b> (last 15 min, last 3 h, last 24 h) for 3,036 counties at once. That is exactly what Spark <span class="mono sky">Window</span> partitions do.</p>
+    <p class="rise">Spark processes <b>one state at a time</b> and writes Parquet partitioned by state, so a 32 GB machine handles the whole country without running out of memory.</p>
+  </div>
+  <div class="foot"><span>GridRescue</span><span>05</span></div>
+  <div class="speaker">Why Spark? One year is more than a gigabyte of CSV, and every feature needs ordered history per county: what happened 15 minutes ago, 3 hours ago, 24 hours ago. That is a window operation over 3,000 time series at once. Spark did the full national build in 75 minutes on a free 4-core Kaggle machine.</div>
+</section>
+
+<!-- 6 · PIPELINE -->
+<section class="slide" data-title="Pipeline">
+  <div class="kicker rise"><span class="n">05</span><span>Spark pipeline</span></div>
+  <h2 class="rise">Bronze, Silver, Gold, then <em>three joins</em></h2>
+  <svg class="rise mt" viewBox="0 0 1408 430" width="1408" height="430" role="img" aria-label="Pipeline: raw CSVs to Bronze, Silver, Gold, then weather, warnings and context joins, then XGBoost">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6B7A92"/></marker></defs>
+    <g font-family="Fira Sans" font-size="19" fill="#E8EEF7">
+      <rect x="0" y="40" width="250" height="150" fill="#111A2C" stroke="#33415C"/>
+      <text x="20" y="78" font-family="Fira Code" font-size="14" fill="#9AA8BD" letter-spacing="2">RAW</text>
+      <text x="20" y="112" font-size="24" font-family="Newsreader" font-weight="600">Yearly CSVs</text>
+      <text x="20" y="145" fill="#9AA8BD" font-size="17">checksum verified</text>
+      <rect x="300" y="40" width="250" height="150" fill="#111A2C" stroke="#B45309"/>
+      <text x="320" y="78" font-family="Fira Code" font-size="14" fill="#FBBF24" letter-spacing="2">BRONZE</text>
+      <text x="320" y="112" font-size="24" font-family="Newsreader" font-weight="600">As published</text>
+      <text x="320" y="145" fill="#9AA8BD" font-size="17">explicit schema</text>
+      <rect x="600" y="40" width="250" height="150" fill="#111A2C" stroke="#94A3B8"/>
+      <text x="620" y="78" font-family="Fira Code" font-size="14" fill="#CBD5E1" letter-spacing="2">SILVER</text>
+      <text x="620" y="112" font-size="24" font-family="Newsreader" font-weight="600">Clean grid</text>
+      <text x="620" y="145" fill="#9AA8BD" font-size="17">filter · quarantine · dedupe</text>
+      <rect x="900" y="40" width="250" height="150" fill="#111A2C" stroke="#FBBF24" stroke-width="2"/>
+      <text x="920" y="78" font-family="Fira Code" font-size="14" fill="#FBBF24" letter-spacing="2">GOLD</text>
+      <text x="920" y="112" font-size="24" font-family="Newsreader" font-weight="600">Features + label</text>
+      <text x="920" y="145" fill="#9AA8BD" font-size="17">windows, per state</text>
+      <line x1="250" y1="115" x2="296" y2="115" stroke="#6B7A92" stroke-width="2" marker-end="url(#ar)"/>
+      <line x1="550" y1="115" x2="596" y2="115" stroke="#6B7A92" stroke-width="2" marker-end="url(#ar)"/>
+      <line x1="850" y1="115" x2="896" y2="115" stroke="#6B7A92" stroke-width="2" marker-end="url(#ar)"/>
+      <!-- joins -->
+      <rect x="300" y="270" width="250" height="130" fill="#0E1A2E" stroke="#38BDF8"/>
+      <text x="320" y="306" font-family="Fira Code" font-size="14" fill="#38BDF8" letter-spacing="2">+ WEATHER</text>
+      <text x="320" y="340" font-size="19">broadcast join to</text><text x="320" y="366" font-size="19">nearest station hour</text>
+      <rect x="600" y="270" width="250" height="130" fill="#0E1A2E" stroke="#38BDF8"/>
+      <text x="620" y="306" font-family="Fira Code" font-size="14" fill="#38BDF8" letter-spacing="2">+ WARNINGS</text>
+      <text x="620" y="340" font-size="19">explode intervals into</text><text x="620" y="366" font-size="19">15-min slots, groupBy</text>
+      <rect x="900" y="270" width="250" height="130" fill="#0E1A2E" stroke="#38BDF8"/>
+      <text x="920" y="306" font-family="Fira Code" font-size="14" fill="#38BDF8" letter-spacing="2">+ CONTEXT</text>
+      <text x="920" y="340" font-size="19">24 h windows, neighbour</text><text x="920" y="366" font-size="19">and state groupBy sums</text>
+      <path d="M1025 190 V230 H425 V266" fill="none" stroke="#6B7A92" stroke-width="2" marker-end="url(#ar)"/>
+      <line x1="725" y1="230" x2="725" y2="266" stroke="#6B7A92" stroke-width="2" marker-end="url(#ar)"/>
+      <line x1="1025" y1="230" x2="1025" y2="266" stroke="#6B7A92" stroke-width="2" marker-end="url(#ar)"/>
+      <!-- model -->
+      <rect x="1200" y="150" width="208" height="160" fill="#2A1F05" stroke="#FBBF24" stroke-width="2"/>
+      <text x="1220" y="188" font-family="Fira Code" font-size="14" fill="#FBBF24" letter-spacing="2">MODEL</text>
+      <text x="1220" y="224" font-size="26" font-family="Newsreader" font-weight="600">XGBoost</text>
+      <text x="1220" y="256" fill="#9AA8BD" font-size="17">63 features</text>
+      <text x="1220" y="282" fill="#9AA8BD" font-size="17">773 trees</text>
+      <path d="M1150 335 H1175 V230 H1196" fill="none" stroke="#6B7A92" stroke-width="2" marker-end="url(#ar)"/>
+    </g>
+  </svg>
+  <p class="cap rise">Parquet output partitioned by state · DataFrame API only · source: <span class="mono">src/gridrescue/national.py, weather.py, context.py</span></p>
+  <div class="foot"><span>GridRescue</span><span>06</span></div>
+  <div class="speaker">The pipeline follows the medallion layout. Bronze keeps the data as published with an explicit schema. Silver filters bad rows into a quarantine and removes duplicates. Gold builds the features and the label with window functions, one state at a time. Then three joins: weather by broadcast join, warnings by exploding intervals into 15-minute slots, and context from neighbours and the state. The result goes to XGBoost.</div>
+</section>
+
+<!-- 7 · SPARK CODE -->
+<section class="slide" data-title="Spark code">
+  <div class="kicker rise"><span class="n">06</span><span>Spark, in the code</span></div>
+  <h2 class="rise">Three operations do the <em>heavy lifting</em></h2>
+  <div class="g c3 mt">
+    <div class="rise"><div class="label">1 · Window features, past only</div>
+<pre class="mt-s">by_county = Window
+  .<span class="f">partitionBy</span>(<span class="s">'fips_code'</span>)
+  .<span class="f">orderBy</span>(F.<span class="f">unix_timestamp</span>(<span class="s">'timestamp'</span>))
+past = by_county.<span class="f">rangeBetween</span>(-<span class="s">9900</span>, <span class="s">0</span>)
+F.<span class="f">sum</span>(<span class="s">'_increased'</span>).<span class="f">over</span>(past)
+<span class="cm"># seconds, not rows: 3 h back.
+# label window: (900, 10800)</span></pre></div>
+    <div class="rise"><div class="label">2 · Warnings to 15-min slots</div>
+<pre class="mt-s">warn.<span class="f">withColumn</span>(<span class="s">'epoch'</span>,
+  F.<span class="f">explode</span>(F.<span class="f">sequence</span>(
+    <span class="s">'first'</span>, <span class="s">'last'</span>, F.<span class="f">lit</span>(<span class="s">900</span>))))
+ .<span class="f">groupBy</span>(<span class="s">'fips_code'</span>, <span class="s">'epoch'</span>)
+ .<span class="f">agg</span>(F.<span class="f">max</span>(<span class="s">'tornado'</span>),
+      F.<span class="f">countDistinct</span>(<span class="s">'event'</span>))
+<span class="cm"># one row per county and slot</span></pre></div>
+    <div class="rise"><div class="label">3 · Weather, previous full hour</div>
+<pre class="mt-s">rows.<span class="f">withColumn</span>(<span class="s">'hour_epoch'</span>,
+   F.<span class="f">floor</span>(epoch/<span class="s">3600</span>)*<span class="s">3600</span> - <span class="s">3600</span>)
+ .<span class="f">join</span>(F.<span class="f">broadcast</span>(stations),
+   <span class="s">'fips_code'</span>, <span class="s">'left'</span>)
+ .<span class="f">join</span>(hourly,
+   [<span class="s">'station'</span>, <span class="s">'hour_epoch'</span>], <span class="s">'left'</span>)
+<span class="cm"># no report: value stays null</span></pre></div>
+  </div>
+  <p class="lede rise mt" style="font-size:22px">Every feature looks only <b>backwards</b> from its moment, so nothing from the future leaks into training. The label is the only forward-looking window. <span class="mono" style="font-size:16px">src/gridrescue/national.py · weather.py</span></p>
+  <div class="foot"><span>GridRescue</span><span>07</span></div>
+  <div class="speaker">Three Spark operations matter most. First, windows partitioned by county and ordered by time, with rangeBetween, so "the last 3 hours" means real time, not the previous rows. Second, warning intervals are exploded into 15-minute slots and grouped per county. Third, the station map is small, so it is broadcast, and weather comes from the previous full hour, so it was already available at that moment.</div>
+</section>
+
+<!-- 8 · CLEANING -->
+<section class="slide" data-title="Cleaning">
+  <div class="kicker rise"><span class="n">07</span><span>Preprocessing and missing values</span></div>
+  <h2 class="rise">Nothing silently repaired. <em>Every row accounted for.</em></h2>
+  <div class="g c57 mt-l">
+    <div class="rise">
+      <div class="label">All 96,222,547 raw rows</div>
+      <div style="display:flex;height:64px;margin-top:14px">
+        <div style="flex:89.6;background:var(--sky);display:flex;align-items:center;padding-left:18px;color:#06101F;font-family:var(--mono);font-weight:600">89.6 M clean</div>
+        <div style="flex:6.6;background:var(--red)"></div>
+      </div>
+      <p class="cap"><b class="red">6,618,821 rejected (6.9%)</b>, counted by reason: non-numeric or negative counts, timestamps off the 15-minute grid. Exact duplicates resolved; conflicting duplicates quarantined.</p>
+      <div class="g c2 mt">
+        <div class="card"><div class="big" style="font-size:44px">3,036</div><p class="cap">counties in 53 states and territories</p></div>
+        <div class="card"><div class="big" style="font-size:44px">47.9<small>M</small></div><p class="cap">moments with a complete 3-hour future</p></div>
+      </div>
+    </div>
+    <div class="g c2 rise" style="gap:16px;align-content:start">
+      <div class="card top-amber"><div class="label">Missing report</div><p class="mt-s">Not treated as zero. Each history feature gets a <b>yes/no missing flag</b>, and XGBoost learns what a gap means.</p></div>
+      <div class="card top-amber"><div class="label">Missing weather</div><p class="mt-s">Left empty if the station did not report last hour. <b>Distance to the station</b> is its own feature.</p></div>
+      <div class="card top-amber"><div class="label">Missing future</div><p class="mt-s">Moments without all 12 future reports are <b>not labelled</b>, so no fake negatives.</p></div>
+      <div class="card"><div class="label">Outliers</div><p class="mt-s">Huge outages are real storms, not errors: <b>kept</b>. Trees are not hurt by heavy tails.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>GridRescue</span><span>08</span></div>
+  <div class="speaker">For cleaning, every raw row is accounted for. 6.6 million rows were rejected and counted by reason, never silently fixed. Missing values had three rules: a missing report is not zero, it gets a missing flag; missing weather stays empty and the station distance is a feature; and moments without a complete future are not labelled. Very large outages were kept because they are real storms.</div>
+</section>
+
+<!-- 9 · EDA -->
+<section class="slide" data-title="EDA">
+  <div class="kicker rise"><span class="n">08</span><span>Exploratory analysis · 2021, 13.2 M moments</span></div>
+  <h2 class="rise">Risk follows the <em>clock, the size and the sky</em></h2>
+  <div class="g c75 mt">
+    <div class="rise">
+      <div class="label">Escalation rate by local hour of day (%)</div>
+      <svg viewBox="0 0 860 330" width="860" height="330" role="img" aria-label="Escalation rate by hour: lowest 4.5% at 2 am, highest 10.2% at 7 am" id="hourchart"></svg>
+    </div>
+    <div class="g rise" style="gap:16px;align-content:start">
+      <div class="card top-amber"><div class="big" style="font-size:40px">10.2<small>% at 7 am</small></div><p class="cap">Morning peak as demand and reporting pick up; lowest 4.5% at 2 am.</p></div>
+      <div class="card top-red"><div class="big" style="font-size:40px">46<small>% vs 6.7%</small></div><p class="cap">with a <b>tornado warning</b> active vs no warning at all.</p></div>
+      <div class="card top-sky"><div class="big" style="font-size:40px">12–15<small>% vs 6%</small></div><p class="cap"><b>Mid-size</b> outages (100–2,000 out) vs tiny ones. June–August riskiest; Puerto Rico 22%.</p></div>
+    </div>
+  </div>
+  <p class="cap rise mt-s">What this meant for the design: hour, season, warnings, outage size and location all became features; dense grids like Puerto Rico flagged as a risk to watch.</p>
+  <div class="foot"><span>GridRescue</span><span>09</span></div>
+  <div class="speaker">Exploring the data showed three strong patterns. Time of day: escalation peaks at 7 to 8 in the morning and is lowest around 2 am. Storms: with a tornado warning, 46 percent of moments escalate, against 6.7 percent with no warning. Size: mid-size outages escalate about twice as often as tiny ones. Each of these became a feature group.</div>
+</section>
+
+<!-- 10 · FAIR TEST -->
+<section class="slide" data-title="Fair test">
+  <div class="kicker rise"><span class="n">09</span><span>How the test was kept honest</span></div>
+  <h2 class="rise">Train on the past. Test on a year <em>locked away</em>.</h2>
+  <div class="rise mt-l">
+    <div style="display:grid;grid-template-columns:3fr .9fr 1.1fr 1.1fr;gap:6px;font-family:var(--mono)">
+      <div style="background:var(--sky-soft);border-top:4px solid var(--sky);padding:20px"><div class="label">2018 – 2020</div><div style="font-size:26px;margin-top:8px">Train</div><div class="cap">34.7 M moments · CV across years</div></div>
+      <div style="background:var(--panel-2);border-top:4px solid var(--violet);padding:20px"><div class="label">Q4 2020</div><div style="font-size:26px;margin-top:8px">Tune</div><div class="cap">stop, cut-off, calibrate</div></div>
+      <div style="background:var(--panel-2);border-top:4px solid var(--green);padding:20px"><div class="label">2021</div><div style="font-size:26px;margin-top:8px">Check</div><div class="cap">13.2 M · pick model</div></div>
+      <div style="background:var(--amber-soft);border-top:4px solid var(--amber);padding:20px"><div class="label">2022</div><div style="font-size:26px;margin-top:8px" class="amber">Test once</div><div class="cap">13.8 M · never seen</div></div>
+    </div>
+  </div>
+  <div class="g c3 mt-l">
+    <div class="card rise"><div class="label">Unseen places</div><p class="mt-s"><b>New York, Iowa, Mississippi, Idaho</b> and a hashed 5% of other counties never used in training.</p></div>
+    <div class="card rise"><div class="label">Only the past</div><p class="mt-s">Every feature uses information <b>available at that moment</b>. Tested with unit tests on synthetic series.</p></div>
+    <div class="card rise top-amber"><div class="label">Parity gate</div><p class="mt-s">Before opening 2022, rebuild 2021 from raw: <b>11,427,540 / 11,427,540</b> rows and all 63 features matched exactly.</p></div>
+  </div>
+  <div class="foot"><span>GridRescue</span><span>10</span></div>
+  <div class="speaker">The evaluation is split by time. Train on 2018 to 2020 with cross-validation across years, tune only on the last quarter of 2020, choose the model on 2021, and test once on 2022, which was locked away the whole project. Four states were never used in training at all. And before touching 2022, the final job rebuilt 2021 from raw files and checked that every row and feature matched exactly.</div>
+</section>
+
+<!-- 11 · MODELS -->
+<section class="slide" data-title="Models">
+  <div class="kicker rise"><span class="n">10</span><span>Three algorithms · defaults first, then tuning</span></div>
+  <h2 class="rise">XGBoost won <em>every</em> time-based comparison</h2>
+  <table class="mt rise">
+    <thead><tr><th>Model</th><th>Why chosen</th><th class="n">Default CV AP</th><th class="n">Tuned CV AP</th><th class="n">Train AP</th><th class="n">2021 AP</th><th class="n">Fit time</th></tr></thead>
+    <tbody>
+      <tr><td><b>Logistic Regression</b></td><td class="muted">simple linear baseline</td><td class="n">0.219</td><td class="n">0.219 ± .009</td><td class="n">0.21</td><td class="n">0.208</td><td class="n">16 s</td></tr>
+      <tr><td><b>Random Forest</b></td><td class="muted">bagged trees, non-linear</td><td class="n">0.225</td><td class="n">0.247 ± .010</td><td class="n red">1.00 → 0.81</td><td class="n">0.246</td><td class="n">392 s</td></tr>
+      <tr class="win"><td><b>XGBoost</b></td><td class="muted">boosted trees, native missing values</td><td class="n">0.219</td><td class="n amber">0.254 ± .021</td><td class="n">0.64</td><td class="n amber">0.256</td><td class="n">79 s</td></tr>
+    </tbody>
+  </table>
+  <div class="g c3 mt">
+    <p class="cap rise"><b>Same sample, same features:</b> 1.5 M national rows, chronological CV (train on earlier years, validate on the next), small documented grid per model.</p>
+    <p class="cap rise"><b>Overfitting caught:</b> default Random Forest scored 1.00 on training data but 0.225 in validation; limiting depth and leaf size fixed it.</p>
+    <p class="cap rise"><b>Why XGBoost:</b> best CV and 2021 score, 5x faster than Random Forest, and it handles missing values without imputation.</p>
+  </div>
+  <div class="foot"><span>GridRescue</span><span>11</span></div>
+  <div class="speaker">I compared three different algorithms on the same national sample with time-based cross-validation. First with defaults, then with a small grid. Logistic regression did not improve with tuning. Random Forest was badly overfitted by default: perfect on training data. Tuning fixed that. XGBoost tuned was best in cross-validation and on 2021, and five times faster than Random Forest, so it was selected.</div>
+</section>
+
+<!-- 12 · FEATURE GROWTH -->
+<section class="slide" data-title="Features">
+  <div class="kicker rise"><span class="n">11</span><span>With and without new features</span></div>
+  <h2 class="rise">Each feature group had to <em>earn its place</em></h2>
+  <div class="g c75 mt-l" style="align-items:center">
+    <div class="bars rise" style="--lw:330px">
+      <div class="bar dim"><span>Lookup rule (hour, size, change)</span><div class="t"><div class="f" style="--v:50.7"></div></div><span class="v">0.140</span></div>
+      <div class="bar"><span>Outage history only</span><div class="t"><div class="f" style="--v:84.4"></div></div><span class="v">0.233</span></div>
+      <div class="bar"><span>+ weather and warnings</span><div class="t"><div class="f" style="--v:97.1"></div></div><span class="v">0.268</span></div>
+      <div class="bar hl"><span>+ outage context (final)</span><div class="t"><div class="f" style="--v:100"></div></div><span class="v">0.276</span></div>
+      <p class="cap">Average precision on 2021, the check year; random guessing scores 0.073.</p>
+    </div>
+    <div class="card top-amber rise">
+      <div class="label">The final model</div>
+      <ul class="mt-s" style="list-style:none;display:flex;flex-direction:column;gap:10px">
+        <li><span class="mono amber">63</span> features in 9 groups</li>
+        <li><span class="mono amber">773</span> trees, early stopping</li>
+        <li><span class="mono amber">28 M</span> training rows</li>
+        <li><span class="mono amber">0.122</span> alert cut-off, fixed on Q4 2020</li>
+        <li><span class="mono amber">isotonic</span> calibration for honest %</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>GridRescue</span><span>12</span></div>
+  <div class="speaker">Features were added in groups, and each group had to improve the score on 2021. A simple lookup rule scores 0.14. Outage history alone gives 0.233. Adding weather and warnings gives 0.268. Adding context, like county size, neighbours and the state, gives 0.276. The final model has 63 features and 773 trees, and its cut-off and calibration were fixed before any test.</div>
+</section>
+
+<!-- 13 · RESULTS -->
+<section class="slide" data-title="Results">
+  <div class="kicker rise"><span class="n">12</span><span>Results · the one-time 2022 test</span></div>
+  <h2 class="rise">On the locked year it held up: <em>3.6x better than guessing</em></h2>
+  <div class="g c4 mt">
+    <div class="card top-amber rise"><div class="label">Ranking quality (AP)</div><div class="big mt-s">0.278</div><p class="cap">2021: 0.276 · chance: 0.077</p></div>
+    <div class="card top-amber rise"><div class="label">States never seen</div><div class="big mt-s">3.7<small>x</small></div><p class="cap">better than guessing · 2021: 4.0x</p></div>
+    <div class="card top-sky rise"><div class="label">Riskiest 1%</div><div class="big mt-s">57<small>%</small></div><p class="cap">really escalated · 2021: 56%</p></div>
+    <div class="card top-sky rise"><div class="label">Calibration error</div><div class="big mt-s">0.47<small>pt</small></div><p class="cap">"30%" means about 30% · 2021: 0.34</p></div>
+  </div>
+  <div class="g c2 mt">
+    <div class="rise">
+      <div class="label">At the frozen alert cut-off, 2022</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px;font-family:var(--mono);text-align:center">
+        <div style="background:#14532D;padding:16px">Caught<br><b style="font-size:24px">515,240</b></div>
+        <div style="background:#7C2D12;padding:16px">False alarm<br><b style="font-size:24px">1,695,533</b></div>
+        <div style="background:#7F1D1D;padding:16px">Missed<br><b style="font-size:24px">546,011</b></div>
+        <div style="background:var(--panel-2);padding:16px">Correctly quiet<br><b style="font-size:24px">11,071,034</b></div>
+      </div>
+    </div>
+    <div class="rise">
+      <table>
+        <tr><td>Recall</td><td class="n">49%</td><td>Precision</td><td class="n">23%</td></tr>
+        <tr><td>F1</td><td class="n">0.31</td><td>ROC-AUC</td><td class="n">0.79</td></tr>
+        <tr><td>Accuracy</td><td class="n muted">84%</td><td colspan="2" class="muted" style="font-size:16px">misleading: "always no" gets 92%</td></tr>
+      </table>
+      <p class="cap mt-s">13.8 M moments. Nothing was tuned after 2022 was opened.</p>
+    </div>
+  </div>
+  <div class="foot"><span>GridRescue</span><span>13</span></div>
+  <div class="speaker">Here is the final test. On 2022, a year the model never saw, average precision was 0.278, the same as 2021, and 3.6 times better than guessing. On the four states never used in training it was 3.7 times better. The top 1 percent riskiest moments really escalated 57 percent of the time, and the probabilities stayed calibrated. Accuracy is 84 percent, but I don't use it, because always saying no would score 92.</div>
+</section>
+
+<!-- 14 · WHERE IT WORKS -->
+<section class="slide" data-title="Where it works">
+  <div class="kicker rise"><span class="n">13</span><span>Error analysis</span></div>
+  <h2 class="rise">Strongest in storms, weakest in <em>busy, noisy grids</em></h2>
+  <div class="g c2 mt">
+    <div class="rise">
+      <div class="label">Escalations caught while a warning is active (2021)</div>
+      <div class="bars mt-s" style="--lw:230px">
+        <div class="bar hl"><span>Tornado</span><div class="t"><div class="f" style="--v:98.4"></div></div><span class="v">98%</span></div>
+        <div class="bar hl"><span>Severe thunderstorm</span><div class="t"><div class="f" style="--v:97.3"></div></div><span class="v">97%</span></div>
+        <div class="bar"><span>Wind</span><div class="t"><div class="f" style="--v:87.1"></div></div><span class="v">87%</span></div>
+        <div class="bar"><span>Tropical</span><div class="t"><div class="f" style="--v:84.8"></div></div><span class="v">85%</span></div>
+        <div class="bar"><span>Winter</span><div class="t"><div class="f" style="--v:73.1"></div></div><span class="v">73%</span></div>
+        <div class="bar dim"><span>No warning</span><div class="t"><div class="f" style="--v:43.8"></div></div><span class="v">44%</span></div>
+      </div>
+    </div>
+    <div class="rise">
+      <div class="label">Times better than guessing, by state (2021)</div>
+      <div class="bars mt-s" style="--lw:200px">
+        <div class="bar"><span>North Dakota</span><div class="t"><div class="f" style="--v:100"></div></div><span class="v">24x</span></div>
+        <div class="bar"><span>Kansas</span><div class="t"><div class="f" style="--v:58.8"></div></div><span class="v">14x</span></div>
+        <div class="bar"><span>Iowa (unseen)</span><div class="t"><div class="f" style="--v:43.9"></div></div><span class="v">11x</span></div>
+        <div class="bar red"><span>Connecticut</span><div class="t"><div class="f" style="--v:10"></div></div><span class="v">2.4x</span></div>
+        <div class="bar red"><span>Washington DC</span><div class="t"><div class="f" style="--v:6.7"></div></div><span class="v">1.6x</span></div>
+        <div class="bar red"><span>Puerto Rico</span><div class="t"><div class="f" style="--v:6.7"></div></div><span class="v">1.6x</span></div>
+      </div>
+    </div>
+  </div>
+  <p class="lede rise mt" style="font-size:22px">Misses cluster at <b>night</b> and in places where outages are <b>constant</b> (Puerto Rico escalates 22% of the time), so there is less signal to separate risky moments from normal ones.</p>
+  <div class="foot"><span>GridRescue</span><span>14</span></div>
+  <div class="speaker">Where does it fail? During tornado and severe thunderstorm warnings it catches 97 to 98 percent of escalations. In quiet plains states it is up to 24 times better than guessing. It is weakest where outages are constant, like Puerto Rico and Washington DC, and at night, when reporting is slow.</div>
+</section>
+
+<!-- 15 · XAI -->
+<section class="slide" data-title="Explainability">
+  <div class="kicker rise"><span class="n">14</span><span>Explainable AI · SHAP over 100,000 moments</span></div>
+  <h2 class="rise">What the model <em>listens to</em></h2>
+  <div class="g c57 mt">
+    <div class="bars rise" style="--lw:280px">
+      <div class="label" style="margin-bottom:4px">Share of total SHAP importance, by feature group</div>
+      <div class="bar hl"><span>County size and share out</span><div class="t"><div class="f" style="--v:100"></div></div><span class="v">20%</span></div>
+      <div class="bar"><span>Station weather</span><div class="t"><div class="f" style="--v:82.6"></div></div><span class="v">16%</span></div>
+      <div class="bar"><span>Outage, last 3 hours</span><div class="t"><div class="f" style="--v:77.8"></div></div><span class="v">15%</span></div>
+      <div class="bar"><span>Last 24 hours</span><div class="t"><div class="f" style="--v:70.4"></div></div><span class="v">14%</span></div>
+      <div class="bar"><span>Neighbours and state</span><div class="t"><div class="f" style="--v:57.7"></div></div><span class="v">11%</span></div>
+      <div class="bar dim"><span>Time and season</span><div class="t"><div class="f" style="--v:40.5"></div></div><span class="v">8%</span></div>
+      <div class="bar dim"><span>NWS warnings</span><div class="t"><div class="f" style="--v:18.2"></div></div><span class="v">4%</span></div>
+    </div>
+    <div class="g rise" style="gap:16px;align-content:start">
+      <div class="card top-sky"><div class="label">Matches domain knowledge</div><p class="mt-s">The top clues are the ones a grid operator would name: <b>how big the county is</b>, the <b>weather</b>, and <b>how the outage has been moving</b>.</p></div>
+      <div class="card top-red"><div class="label">Bias check</div><p class="mt-s">Shuffling county sizes within a state cut AP by <b class="red">21%</b> on familiar counties but only <b>2%</b> on unseen states: it partly memorises places, yet its transfer does not depend on that.</p></div>
+      <div class="card"><div class="label">Warnings look small</div><p class="mt-s">Warnings are rare (4% share) but decisive when present: 97% caught during storms.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>GridRescue</span><span>15</span></div>
+  <div class="speaker">For explainability I used SHAP on 100,000 moments. County size is the strongest clue, then weather, then the recent outage history. These match what a grid operator would expect. I also tested a bias: if I shuffle county sizes within a state, the score drops 21 percent on familiar counties but only 2 percent on new states. So the model partly memorises places, but its ability to transfer doesn't depend on that. In the dashboard you can see the same explanation for every single prediction.</div>
+</section>
+
+<!-- 16 · DASHBOARD -->
+<section class="slide" data-title="Dashboard">
+  <div class="kicker rise"><span class="n">15</span><span>Live demo · Streamlit dashboard</span></div>
+  <h2 class="rise" style="font-size:56px">Pick a real outage, see the risk and <em>why</em>, then change the storm</h2>
+  <div class="g c2 mt" style="align-items:start">
+    <figure class="rise" style="border:1px solid var(--rule-2)"><img src="img/try.png" alt="Try the model page: a San Bernardino outage at 46% risk with the reasons behind it" style="width:100%;height:470px;object-fit:cover;object-position:top;display:block"></figure>
+    <div class="rise">
+      <figure style="border:1px solid var(--rule-2)"><img src="img/results.png" alt="How good is it page: scorecard and 2021 confusion matrix" style="width:100%;height:250px;object-fit:cover;object-position:top;display:block"></figure>
+      <ol class="mt-s" style="padding-left:24px;display:flex;flex-direction:column;gap:6px">
+        <li style="font-size:20px"><b>Try the model:</b> pick a moment, read the reasons</li>
+        <li style="font-size:20px">Add a <b>tornado warning</b>, watch the risk jump</li>
+        <li style="font-size:20px"><b>How good is it?</b> → Final 2022 test, filter by group</li>
+        <li style="font-size:20px"><b>Data and method:</b> EDA view and the Spark pipeline</li>
+      </ol>
+    </div>
+  </div>
+  <div class="foot"><span><span class="mono">streamlit run app/dashboard.py</span></span><span>16</span></div>
+  <div class="speaker">Now the live demo. [Switch to the dashboard.] On Try the model I pick a real moment, here San Bernardino in 2019, and the model says 46 percent with the reasons listed. If I add a tornado warning, the risk jumps. On How good is it, the final 2022 tab lets me filter by group, for example unseen states. Data and method shows the EDA and the pipeline. The app validates every input and uses the exact saved model, checked by its fingerprint.</div>
+</section>
+
+<!-- 17 · CONCLUSION -->
+<section class="slide" data-title="Conclusion">
+  <div class="kicker rise"><span class="n">16</span><span>Conclusion</span></div>
+  <h2 class="rise">96 million reports in, a <em>short, reliable worst-first list</em> out</h2>
+  <div class="g c3 mt-l">
+    <div class="rise"><div class="label amber">What worked</div>
+      <ul class="mt-s" style="padding-left:22px;display:flex;flex-direction:column;gap:10px">
+        <li>Spark windows and joins turned raw reports into 63 leak-free features</li>
+        <li>3.6x better than chance on a year locked away</li>
+        <li>Held up on states it never saw</li>
+      </ul></div>
+    <div class="rise"><div class="label red">Limits</div>
+      <ul class="mt-s" style="padding-left:22px;display:flex;flex-direction:column;gap:10px">
+        <li>Predicts <b>reported</b> growth; utilities can lag or batch reports</li>
+        <li>Leans on county size</li>
+        <li>3 in 4 alerts at the default cut-off are false alarms</li>
+      </ul></div>
+    <div class="rise"><div class="label sky">Next</div>
+      <ul class="mt-s" style="padding-left:22px;display:flex;flex-direction:column;gap:10px">
+        <li>Size bands instead of exact county size</li>
+        <li>Utility reporting patterns</li>
+        <li>Replay real storms, such as Hurricane Ian 2022</li>
+      </ul></div>
+  </div>
+  <div class="pull rise mt-l" style="font-size:40px">Thank you. <span class="muted">Questions?</span></div>
+  <div class="foot"><span>github.com/Amrhany06/GridRescue</span><span>17</span></div>
+  <div class="speaker">To conclude: Spark made it practical to turn 96 million raw reports, plus weather and warnings, into leak-free features for every county every 15 minutes. On a locked year the model was 3.6 times better than chance and held up on new states. Its limits: it predicts reported growth, it leans on county size, and most alerts at the default setting are false alarms, so a short worst-first list is the best way to use it. Thank you, I'm happy to take questions.</div>
+</section>
+
+</div></div>
+
+<div class="notes" id="notes" aria-live="polite"><div class="label">Speaker notes · press N to hide</div><div id="notesText"></div></div>
+<div class="hud">
+  <span id="count">1 / 17</span>
+  <button type="button" id="prev" aria-label="Previous slide">&larr;</button>
+  <button type="button" id="next" aria-label="Next slide">&rarr;</button>
+  <button type="button" id="notesBtn" aria-label="Show speaker notes">Notes</button>
+  <button type="button" id="fsBtn" aria-label="Full screen">Full</button>
+</div>
+
+<script>
+(() => {
+  // hour-of-day chart from errors_by_hour.csv (2021 prevalence, %)
+  const hours = [5.0,4.7,4.5,4.7,5.3,6.8,8.9,10.2,9.7,8.2,7.3,7.4,8.0,8.5,8.9,8.8,8.5,8.1,7.4,7.0,6.6,6.2,5.7,5.3];
+  const svg = document.getElementById('hourchart'), W = 860, H = 330, top = 20, base = 290, max = 11;
+  const bw = (W - 40) / 24, ns = 'http://www.w3.org/2000/svg';
+  const el = (t, a) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); svg.appendChild(e); return e; };
+  [0, 5, 10].forEach(v => { const y = base - (v / max) * (base - top);
+    el('line', {x1: 34, x2: W, y1: y, y2: y, stroke: '#25324A'});
+    el('text', {x: 0, y: y + 5, fill: '#6B7A92', 'font-family': 'Fira Code', 'font-size': 13}).textContent = v; });
+  const avg = base - (7.3 / max) * (base - top);
+  hours.forEach((v, h) => { const x = 40 + h * bw, y = base - (v / max) * (base - top);
+    el('rect', {x: x + 2, y, width: bw - 6, height: base - y, fill: (h === 7 || h === 8) ? '#FBBF24' : (h === 2 ? '#64748B' : '#38BDF8')});
+    if (h % 3 === 0) el('text', {x: x + bw / 2 - 2, y: base + 24, fill: '#9AA8BD', 'font-family': 'Fira Code', 'font-size': 13, 'text-anchor': 'middle'}).textContent = h + ':00'; });
+  el('line', {x1: 34, x2: W, y1: avg, y2: avg, stroke: '#F87171', 'stroke-dasharray': '5 5', 'stroke-width': 2});
+  el('text', {x: W - 4, y: avg - 8, fill: '#F87171', 'font-family': 'Fira Code', 'font-size': 13, 'text-anchor': 'end'}).textContent = 'average 7.3%';
+
+  // deck navigation
+  const slides = [...document.querySelectorAll('.slide')], stage = document.getElementById('stage');
+  const notes = document.getElementById('notes'), notesText = document.getElementById('notesText');
+  let i = Math.min(Math.max(parseInt(location.hash.replace('#/', ''), 10) - 1 || 0, 0), slides.length - 1);
+  const fit = () => { const s = Math.min(innerWidth / 1600, innerHeight / 900); stage.style.transform = `translate(-50%,-50%) scale(${s})`; };
+  const show = n => {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s, k) => s.classList.toggle('active', k === i));
+    document.getElementById('count').textContent = `${i + 1} / ${slides.length}`;
+    document.getElementById('progress').style.width = `${(i + 1) / slides.length * 100}%`;
+    const sp = slides[i].querySelector('.speaker'); notesText.textContent = sp ? sp.textContent : '';
+    history.replaceState(null, '', `#/${i + 1}`);
+    document.title = `${i + 1} · ${slides[i].dataset.title} · GridRescue`;
+  };
+  const toggleNotes = () => { notes.classList.toggle('show'); document.getElementById('notesBtn').setAttribute('aria-pressed', notes.classList.contains('show')); };
+  const full = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  addEventListener('keydown', e => {
+    if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); show(i + 1); }
+    else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); show(i - 1); }
+    else if (e.key === 'Home') show(0); else if (e.key === 'End') show(slides.length - 1);
+    else if (e.key.toLowerCase() === 'n') toggleNotes(); else if (e.key.toLowerCase() === 'f') full();
+  });
+  document.getElementById('prev').onclick = () => show(i - 1);
+  document.getElementById('next').onclick = () => show(i + 1);
+  document.getElementById('notesBtn').onclick = toggleNotes;
+  document.getElementById('fsBtn').onclick = full;
+  // controls fade out while presenting and come back when the mouse moves
+  const hud = document.querySelector('.hud'); let idle;
+  const wake = () => { hud.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => hud.classList.add('idle'), 2000); };
+  addEventListener('mousemove', wake); wake();
+  addEventListener('resize', fit); fit(); show(i);
+})();
+</script>
+</body>
+</html>

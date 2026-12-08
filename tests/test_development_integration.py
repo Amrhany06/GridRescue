@@ -1,4 +1,11 @@
 """The development loader must consume only verified county storage."""
+import pytest
+
+# Pipeline and research tests need the full requirements.txt (Spark, scikit-learn, joblib);
+# they skip cleanly in the dashboard-only environment from app/requirements.txt.
+for _module in ('pyspark', 'sklearn', 'joblib'):
+    pytest.importorskip(_module)
+
 import json
 import sys
 import tempfile

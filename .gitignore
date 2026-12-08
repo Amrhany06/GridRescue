@@ -114,10 +114,6 @@ Thumbs.db
 # The frozen final model is versioned on purpose (models/final/metadata.json pins its SHA-256).
 !models/final/context_all.ubj
 
-# Untracked pilot scratch files moved with the archive
-/archive/artifacts/notebook_integration/*
-!/archive/artifacts/notebook_integration/task*_execution.json
-!/archive/artifacts/notebook_integration/visual/
-/archive/artifacts/notebook_integration/visual/*
-!/archive/artifacts/notebook_integration/visual/browser_checks.json
-!/archive/artifacts/notebook_integration/visual/visual_contact_sheet.png
+
+# Personal study notes, kept local.
+/docs/DEFENSE_GUIDE.md

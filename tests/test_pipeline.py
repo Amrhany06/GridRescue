@@ -1,3 +1,10 @@
+import pytest
+
+# Pipeline and research tests need the full requirements.txt (Spark, scikit-learn, joblib);
+# they skip cleanly in the dashboard-only environment from app/requirements.txt.
+for _module in ('pyspark', 'sklearn', 'joblib'):
+    pytest.importorskip(_module)
+
 import unittest
 from datetime import datetime, timedelta
 from gridrescue.pipeline import clean, features, audit_labels, split_tag, fit_preparation, make_spark

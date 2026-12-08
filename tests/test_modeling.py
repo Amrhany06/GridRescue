@@ -1,4 +1,11 @@
 """Chronology, preprocessing and once-only final evaluation regression checks."""
+import pytest
+
+# Pipeline and research tests need the full requirements.txt (Spark, scikit-learn, joblib);
+# they skip cleanly in the dashboard-only environment from app/requirements.txt.
+for _module in ('pyspark', 'sklearn', 'joblib'):
+    pytest.importorskip(_module)
+
 import sys
 import tempfile
 import unittest
