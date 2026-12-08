@@ -40,6 +40,13 @@ ZONE_FILES = [
 ]
 YEARS = (2018, 2019, 2020, 2021)
 HOURS = pd.date_range('2018-01-01', '2022-01-01', freq='h', inclusive='left', tz='UTC')
+
+
+def use_years(years):
+    """Point the station download and the hourly grid at other years (the 2022 final test uses 2021-2022)."""
+    global YEARS, HOURS
+    YEARS = tuple(years)
+    HOURS = pd.date_range(f'{min(YEARS)}-01-01', f'{max(YEARS) + 1}-01-01', freq='h', inclusive='left', tz='UTC')
 EPOCH = pd.Timestamp('1970-01-01', tz='UTC')
 STATION = ['wx_temp_c', 'wx_dewpoint_c', 'wx_wind_ms', 'wx_wind_max_3h', 'wx_pressure_change_3h',
            'wx_temp_change_3h', 'wx_precip_1h', 'wx_precip_6h', 'wx_station_km']
@@ -156,14 +163,19 @@ def station_features(frame):
     return out.astype(np.float32)
 
 
-def build_stations(counties, out, cache, workers=32):
-    """Choose one station per county and write hourly station features to Parquet."""
+def build_stations(counties, out, cache, workers=32, fixed=None):
+    """Choose one station per county (or reuse a fixed county -> station map) and write hourly features."""
     import requests
 
     cache.mkdir(parents=True, exist_ok=True)
-    stations = stations_from_history(requests.get(f'{ISD}/isd-history.csv', timeout=120).text)
-    near = candidates(counties, stations)
-    log(f'{len(stations):,} US stations; {near.station.nunique():,} candidates for {near.fips_code.nunique():,} counties')
+    if fixed is None:
+        stations = stations_from_history(requests.get(f'{ISD}/isd-history.csv', timeout=120).text)
+        near = candidates(counties, stations)
+        log(f'{len(stations):,} US stations; {near.station.nunique():,} candidates for '
+            f'{near.fips_code.nunique():,} counties')
+    else:
+        near = fixed.copy()
+        log(f'Reusing the fixed map: {near.station.nunique():,} stations for {near.fips_code.nunique():,} counties')
     session = requests.Session()
     session.mount('https://', requests.adapters.HTTPAdapter(pool_maxsize=workers))
     frames = {}
@@ -175,14 +187,17 @@ def build_stations(counties, out, cache, workers=32):
                 log(f'Downloaded {i + 1:,} stations')
     coverage = {s: float(f.wind.reindex(HOURS).notna().mean()) if len(f) else 0.0 for s, f in frames.items()}
     near['wind_coverage'] = near.station.map(coverage)
-    chosen = []
-    for fips, group in near.sort_values(['fips_code', 'rank']).groupby('fips_code'):
-        for floor in (0.8, 0.5):
-            good = group[group.wind_coverage >= floor]
-            if len(good):
-                chosen.append(good.iloc[0])
-                break
-    chosen = pd.DataFrame(chosen).reset_index(drop=True)
+    if fixed is None:
+        chosen = []
+        for fips, group in near.sort_values(['fips_code', 'rank']).groupby('fips_code'):
+            for floor in (0.8, 0.5):
+                good = group[group.wind_coverage >= floor]
+                if len(good):
+                    chosen.append(good.iloc[0])
+                    break
+        chosen = pd.DataFrame(chosen).reset_index(drop=True)
+    else:
+        chosen = near.reset_index(drop=True)
     chosen.to_csv(out / 'county_station.csv', index=False)
     log(f'{len(chosen):,} counties matched to {chosen.station.nunique():,} stations '
         f'(median {chosen.station_km.median():.0f} km)')
@@ -345,7 +360,7 @@ def augment(spark, gold, out, station_map, station_hour, slots_path):
     return len(parts)
 
 
-def run(gold, counties, out, scratch, memory='18g', threads=4, years=YEARS):
+def run(gold, counties, out, scratch, memory='18g', threads=4, years=YEARS, stations=None):
     import sys
 
     import requests
@@ -357,7 +372,8 @@ def run(gold, counties, out, scratch, memory='18g', threads=4, years=YEARS):
     out.mkdir(parents=True, exist_ok=True)
     cache = scratch / 'cache'
     cache.mkdir(parents=True, exist_ok=True)
-    station_map = build_stations(counties, out, cache / 'isd')
+    use_years(years)
+    station_map = build_stations(counties, out, cache / 'isd', fixed=stations)
     versions = fetch_zone_files(cache)
     intervals, unmapped = warning_intervals([read_warning_year(y, cache) for y in years], versions)
     intervals.to_parquet(out / 'warning_intervals.parquet', index=False)
