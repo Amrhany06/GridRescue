@@ -145,6 +145,15 @@ class FinalModel:
         """Isotonic calibration from Job 6 (step function; scores outside the fitted range are clipped)."""
         return np.interp(np.asarray(raw, np.float64), self._cal_x, self._cal_y)
 
+    def explain(self, frame):
+        """Exact TreeSHAP contributions in log-odds, one column per feature plus 'base'; each row sums to logit(raw)."""
+        import xgboost as xgb
+
+        X = self.validate(frame)
+        matrix = xgb.DMatrix(X, feature_names=self.features)
+        values = self.booster.predict(matrix, pred_contribs=True, iteration_range=(0, self.metadata['trees']))
+        return pd.DataFrame(values, columns=self.features + ['base'], index=frame.index)
+
     def predict(self, frame):
         raw = self.score(frame)
         return pd.DataFrame({'raw_score': raw, 'probability': self.calibrate(raw), 'alert': raw >= self.threshold},

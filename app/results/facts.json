@@ -1,0 +1,20 @@
+{
+  "raw_rows": 96222547,
+  "clean_rows": 89603726,
+  "rejected_rows": 6618821,
+  "states": 53,
+  "counties": 3036,
+  "labelled_rows": 47873663,
+  "labelled_positives": 3419003,
+  "rows_by_split": {
+    "train": 34655366,
+    "validation": 13218297
+  },
+  "build_minutes": 74.9,
+  "weather_counties": 3056,
+  "weather_stations": 1650,
+  "prevalence_2021": 0.07307318030454302,
+  "ece_raw": 0.005161886183246381,
+  "ece_calibrated": 0.0033583196675113043,
+  "shap_rows": 100000
+}
