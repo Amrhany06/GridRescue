@@ -175,7 +175,7 @@ def run(raw_paths, out, scratch, zones_frame=None, gazetteer=None, reference=Non
                 begin = time.time()
                 silver = silver_all.where(F.col('state_fips') == code).drop('state_fips')
                 fips = [r.fips_code for r in silver.select('fips_code').distinct().collect()]
-                validate_silver(silver, fips)
+                validate_silver(silver, fips, end='2023-01-01' if 'test' in splits else '2022-01-01')
                 eligible_state(silver, zones, splits).coalesce(4).write.mode('overwrite').parquet(str(target))
                 log(f'State {code}: {len(fips)} counties in {time.time() - begin:,.0f}s')
             written = spark.read.parquet(str(target))

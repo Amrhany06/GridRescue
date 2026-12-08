@@ -20,11 +20,15 @@ ADDED = ['lag_120m', 'lag_180m', 'delta_180m', 'rolling_max_180m', 'reporting_co
          'trend_30m_missing', 'relative_growth_180m_missing']
 
 
-def validate_silver(silver, allowed):
-    """Reject invalid dates, off-grid observations, invalid counts and duplicate keys."""
+def validate_silver(silver, allowed, start='2018-01-01', end='2022-01-01'):
+    """Reject invalid dates, off-grid observations, invalid counts and duplicate keys.
+
+    Dates must fall in [start, end); the default is the 2018-2021 development period, and only the one-time
+    2022 test widens ``end`` to 2023-01-01.
+    """
     count = F.col('customers_out').cast('double')
-    limits = (F.col('timestamp') >= F.lit('2018-01-01').cast('timestamp')) & (
-        F.col('timestamp') < F.lit('2022-01-01').cast('timestamp'))
+    limits = (F.col('timestamp') >= F.lit(start).cast('timestamp')) & (
+        F.col('timestamp') < F.lit(end).cast('timestamp'))
     valid = (F.col('fips_code').isin(allowed) & limits & (F.col('timestamp').cast('double') % 900 == 0)
              & (count >= 0) & ~F.isnan(count) & (count < float('inf')) & (F.floor(count) == count))
     if silver.filter(~F.coalesce(valid, F.lit(False))).limit(1).count():
