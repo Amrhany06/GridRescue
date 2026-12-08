@@ -24,14 +24,18 @@ theme.kpis([
      f'ranking quality on 2021 (AP {final.ap:.3f} vs {usual:.3f} by chance)', 'good'),
     ('States it never saw', f'{unseen.ap / unseen.prevalence:.1f}x',
      'still works on NY, IA, MS and ID, which were kept out of training', 'good'),
+    *([('Final 2022 test', f'{test["side_by_side"]["all"]["ap_2022"] / test["prevalence_2022"]:.1f}x',
+        f'better than guessing on a locked year (AP {test["side_by_side"]["all"]["ap_2022"]:.3f})', 'good')]
+      if test else []),
 ])
 
 if test:
-    a = test['side_by_side']['all']
-    theme.callout(f'<b>Final test on 2022:</b> on a year the model never saw, it ranked outages '
-                  f'{a["ap_2022"] / a["prevalence_2022"]:.1f}x better than guessing (AP {a["ap_2022"]:.3f}; '
-                  f'2021: {a["ap_2021"]:.3f}). '
-                  'See <i>How good is it?</i> for the full comparison.', 'good')
+    a, u = test['side_by_side']['all'], test['side_by_side']['unseen_states']
+    theme.callout(f'<b>Final test on 2022 passed.</b> 2022 was locked away for the whole project and scored once '
+                  f'with the frozen model. It scored AP {a["ap_2022"]:.3f} (2021: {a["ap_2021"]:.3f}), '
+                  f'{a["ap_2022"] / a["prevalence_2022"]:.1f}x better than guessing, and '
+                  f'{u["ap_2022"] / u["prevalence_2022"]:.1f}x on the four states it never saw. '
+                  'See <i>How good is it? → Final 2022 test</i>.', 'good')
 else:
     theme.callout('<b>Final 2022 test:</b> running now. 2022 was locked away during the whole project and is '
                   'scored exactly once with the frozen model. The results appear here when it finishes.', 'info')
