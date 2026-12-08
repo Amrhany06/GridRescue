@@ -65,6 +65,11 @@ JOBS = {
                  'title': 'GridRescue Job7 Explain Errors CPU', 'gpu': False,
                  'sources': [f'{USER}/gridrescue-job1-national-build', f'{USER}/gridrescue-job5-context-build',
                              f'{USER}/gridrescue-job5-context-training']},
+    'job8_b': {'runner': 'kaggle/job8_runner.py', 'slug': 'gridrescue-job8-final-test-2022-b',
+               'title': 'GridRescue Job8 Final Test 2022 B', 'gpu': False,
+               'sources': [f'{USER}/gridrescue-job1-national-build', f'{USER}/gridrescue-job3-weather-build',
+                           f'{USER}/gridrescue-job3-weather-training', f'{USER}/gridrescue-job5-context-build',
+                           f'{USER}/gridrescue-job5-context-training', f'{USER}/gridrescue-job6-reliability']},
 }
 
 
