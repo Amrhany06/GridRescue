@@ -18,7 +18,7 @@ FILES = [
     'src/gridrescue/__init__.py', 'src/gridrescue/pipeline.py', 'src/gridrescue/modeling.py',
     'src/gridrescue/national.py', 'src/gridrescue/national_train.py', 'src/gridrescue/weather.py',
     'src/gridrescue/compare.py', 'src/gridrescue/context.py',
-    'src/gridrescue/reliability.py',
+    'src/gridrescue/reliability.py', 'src/gridrescue/explain.py',
     'reports/modeling/local_improvement/history.py', 'reports/modeling/local_improvement/thresholds.py',
     'reports/modeling/cloud_expansion/cloud_core.py', 'reports/modeling/cloud_expansion/cloud_data.py',
     'reports/modeling/cloud_expansion/source_manifest.json',
@@ -52,6 +52,10 @@ JOBS = {
              'title': 'GridRescue Job6 Reliability', 'gpu': False,
              'sources': [f'{USER}/gridrescue-job1-national-build', f'{USER}/gridrescue-job5-context-build',
                          f'{USER}/' + __import__('os').environ.get('JOB6_TRAINING', 'gridrescue-job5-context-training')]},
+    'job7': {'runner': 'kaggle/job7_runner.py', 'slug': 'gridrescue-job7-explain-errors',
+             'title': 'GridRescue Job7 Explain Errors', 'gpu': False,
+             'sources': [f'{USER}/gridrescue-job1-national-build', f'{USER}/gridrescue-job5-context-build',
+                         f'{USER}/gridrescue-job5-context-training']},
 }
 
 
