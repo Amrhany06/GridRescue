@@ -53,7 +53,7 @@ JOBS = {
              'sources': [f'{USER}/gridrescue-job1-national-build', f'{USER}/gridrescue-job5-context-build',
                          f'{USER}/' + __import__('os').environ.get('JOB6_TRAINING', 'gridrescue-job5-context-training')]},
     'job7': {'runner': 'kaggle/job7_runner.py', 'slug': 'gridrescue-job7-explain-errors',
-             'title': 'GridRescue Job7 Explain Errors', 'gpu': False,
+             'title': 'GridRescue Job7 Explain Errors', 'gpu': True,
              'sources': [f'{USER}/gridrescue-job1-national-build', f'{USER}/gridrescue-job5-context-build',
                          f'{USER}/gridrescue-job5-context-training']},
 }

@@ -174,7 +174,8 @@ def county_size_check(booster, X, y, fips, roles, columns, iteration, seen_rows=
     return detail, summary
 
 
-def run(national, gold, training, out, shap_rows=SHAP_ROWS, seen_rows=PERMUTATION_SEEN_ROWS, expected_ap=None):
+def run(national, gold, training, out, shap_rows=SHAP_ROWS, seen_rows=PERMUTATION_SEEN_ROWS, expected_ap=None,
+        device='cpu'):
     import xgboost as xgb
 
     out.mkdir(parents=True, exist_ok=True)
@@ -182,7 +183,7 @@ def run(national, gold, training, out, shap_rows=SHAP_ROWS, seen_rows=PERMUTATIO
     columns, threshold, iteration = fits['features'], fits['threshold'], fits['best_iteration'] + 1
     booster = xgb.Booster()
     booster.load_model(str(training / 'models' / f'{NAME}.ubj'))
-    booster.set_param({'device': 'cpu'})
+    booster.set_param({'device': device})
     zones = pd.read_csv(national / 'county_time_zones.csv', dtype={'fips_code': str})
     data = nt.load(gold, zones, 'validation')
     index = [nt.COLUMNS.index(c) for c in columns]
@@ -248,7 +249,8 @@ def run(national, gold, training, out, shap_rows=SHAP_ROWS, seen_rows=PERMUTATIO
 
     summary = {
         'protocol': __doc__, 'model': NAME, 'threshold': threshold, 'iteration_range': [0, iteration],
-        'rows_2021': int(len(y)), 'ap_2021': ap, 'expected_ap': expected_ap, 'shap_rows': int(len(pick)),
+        'device': device, 'rows_2021': int(len(y)), 'ap_2021': ap, 'expected_ap': expected_ap,
+        'shap_rows': int(len(pick)),
         'shap_additivity_max_error': additivity,
         'top_features': features.head(15)[['rank', 'feature', 'family', 'mean_abs_shap_all',
                                            'share_of_total']].to_dict('records'),
