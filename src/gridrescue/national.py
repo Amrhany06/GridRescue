@@ -7,7 +7,8 @@ functions in ``pipeline.py`` and ``local_improvement/history.py`` unchanged. Thi
 * past-only reporting-change counts over the last three hours;
 * per-state processing with restartable outputs, coverage tables and a 20-county parity check.
 
-No 2022 data is read. Future observations are used only to build ``candidate_y``.
+No 2022 data is read unless the one-time final test asks for the test split. Future observations are used only to
+build ``candidate_y``.
 """
 from __future__ import annotations
 
@@ -78,12 +79,12 @@ def change_features(silver):
                         F.count('_changed').over(past).alias('n_change_pairs_180m'))
 
 
-def eligible_state(silver, zones):
-    """Return complete-label train/validation anchors with every predictor for one state's counties."""
+def eligible_state(silver, zones, splits=('train', 'validation')):
+    """Return complete-label anchors of the given splits with every predictor for one state's counties."""
     base = audit_labels(features(silver))
     for feature in ('lag_15m', 'lag_60m', 'delta_60m'):
         base = base.withColumn(f'{feature}_missing', F.col(feature).isNull().cast('double'))
-    eligible = base.where(F.col('candidate_y').isin(0, 1) & F.col('split').isin('train', 'validation'))
+    eligible = base.where(F.col('candidate_y').isin(0, 1) & F.col('split').isin(*splits))
     eligible = (eligible.join(history_features(silver), ['fips_code', 'timestamp'], 'left')
                 .join(change_features(silver), ['fips_code', 'timestamp'], 'left')
                 .join(F.broadcast(zones), 'fips_code', 'left'))
@@ -149,7 +150,7 @@ def parity(out, reference):
 
 
 def run(raw_paths, out, scratch, zones_frame=None, gazetteer=None, reference=None, memory='20g', threads=4,
-        states=None):
+        states=None, splits=('train', 'validation')):
     """Build everything into ``out``. Completed states are skipped on restart."""
     out.mkdir(parents=True, exist_ok=True)
     started = time.time()
@@ -175,7 +176,7 @@ def run(raw_paths, out, scratch, zones_frame=None, gazetteer=None, reference=Non
                 silver = silver_all.where(F.col('state_fips') == code).drop('state_fips')
                 fips = [r.fips_code for r in silver.select('fips_code').distinct().collect()]
                 validate_silver(silver, fips)
-                eligible_state(silver, zones).coalesce(4).write.mode('overwrite').parquet(str(target))
+                eligible_state(silver, zones, splits).coalesce(4).write.mode('overwrite').parquet(str(target))
                 log(f'State {code}: {len(fips)} counties in {time.time() - begin:,.0f}s')
             written = spark.read.parquet(str(target))
             counts.extend(r.asDict() for r in written.groupBy('fips_code', 'year', 'split').agg(

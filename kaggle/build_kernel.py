@@ -18,7 +18,7 @@ FILES = [
     'src/gridrescue/__init__.py', 'src/gridrescue/pipeline.py', 'src/gridrescue/modeling.py',
     'src/gridrescue/national.py', 'src/gridrescue/national_train.py', 'src/gridrescue/weather.py',
     'src/gridrescue/compare.py', 'src/gridrescue/context.py',
-    'src/gridrescue/reliability.py', 'src/gridrescue/explain.py',
+    'src/gridrescue/reliability.py', 'src/gridrescue/explain.py', 'src/gridrescue/final_test.py',
     'reports/modeling/local_improvement/history.py', 'reports/modeling/local_improvement/thresholds.py',
     'reports/modeling/cloud_expansion/cloud_core.py', 'reports/modeling/cloud_expansion/cloud_data.py',
     'reports/modeling/cloud_expansion/source_manifest.json',
@@ -56,6 +56,15 @@ JOBS = {
              'title': 'GridRescue Job7 Explain Errors', 'gpu': True,
              'sources': [f'{USER}/gridrescue-job1-national-build', f'{USER}/gridrescue-job5-context-build',
                          f'{USER}/gridrescue-job5-context-training']},
+    'job8': {'runner': 'kaggle/job8_runner.py', 'slug': 'gridrescue-job8-final-test-2022',
+             'title': 'GridRescue Job8 Final Test 2022', 'gpu': False,
+             'sources': [f'{USER}/gridrescue-job1-national-build', f'{USER}/gridrescue-job3-weather-build',
+                         f'{USER}/gridrescue-job3-weather-training', f'{USER}/gridrescue-job5-context-build',
+                         f'{USER}/gridrescue-job5-context-training', f'{USER}/gridrescue-job6-reliability']},
+    'job7_cpu': {'runner': 'kaggle/job7_runner.py', 'slug': 'gridrescue-job7-explain-errors-cpu',
+                 'title': 'GridRescue Job7 Explain Errors CPU', 'gpu': False,
+                 'sources': [f'{USER}/gridrescue-job1-national-build', f'{USER}/gridrescue-job5-context-build',
+                             f'{USER}/gridrescue-job5-context-training']},
 }
 
 
