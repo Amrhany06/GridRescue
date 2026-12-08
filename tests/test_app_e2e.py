@@ -44,6 +44,17 @@ def test_results_confusion_matrix_matches_the_2021_counts():
     assert charts and any('466,356' in json.dumps(str(c.proto)) for c in charts)
 
 
+def test_final_2022_tab_shows_the_frozen_test_and_its_filter_works():
+    if not (ROOT / 'app' / 'results' / 'test_2022_summary.json').exists():
+        pytest.skip('2022 results not collected')
+    at = open_page('views/results.py')
+    assert 'Final 2022 test' in [t.label for t in at.tabs]
+    assert '11,427,540' in page_text(at)
+    box = [s for s in at.selectbox if s.key == 'group22'][0]
+    box.set_value('unseen_states').run()
+    assert not at.exception, at.exception
+
+
 def test_what_if_tornado_warning_raises_the_risk():
     at = AppTest.from_file(str(ROOT / 'app' / 'views' / 'try_model.py'), default_timeout=90).run()
     before = [m.value for m in at.markdown if 'gr-risk-value' in m.value][0]

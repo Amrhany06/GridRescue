@@ -1,0 +1,421 @@
+{
+  "protocol": "Job 8: the one-time 2022 test of the frozen model (approved by the project owner on 8 December 2026).\n\nProtocol (fixed before 2022 is read; nothing is tuned, refitted or re-thresholded afterwards):\n* Data: EAGLE-I 2021 and 2022 rebuilt with the unchanged Spark pipeline (2021 supplies the history behind early\n  2022 anchors), the same county -> weather-station map as training, NWS warnings for 2021-2022 and the same\n  outage-context code. 2022 anchors whose 3-hour window crosses into 2023 are purged by the pipeline.\n* Parity gate (before any 2022 row is scored): the rebuilt 2021 rows from 1 March 2021 (well past the 24-hour\n  history start-up) must match the Job 5a 2021 rows key for key, and the frozen model's AP on both must agree to\n  0.002. If the gate fails, the job stops without scoring 2022, so the test is not used up.\n* Model: Job 5b `context_all` (= models/final), its early-stopping round, its Q4 2020 alert threshold and the Job 6\n  isotonic calibrator, all frozen. Reference models are scored on the same rows for context only: the history-only\n  model (Job 3b `main_all`), the weather model (Job 5b `weather_all`) and the lookup rule rebuilt from 2018-2020.\n* Reported on 2022: AP, ROC-AUC, accuracy, precision, recall, F1 and confusion counts by group (held-out states and\n  counties, NWS warnings), by month, by outage size, ranked alerts, and calibration (raw and calibrated), next to\n  the 2021 figures of the same model.\n",
+  "threshold": 0.1216856986284256,
+  "iteration_range": [
+    0,
+    773
+  ],
+  "parity_2021": {
+    "from": "2021-03-01",
+    "rows_rebuilt": 11427540,
+    "rows_original": 11427540,
+    "key_match_share": 1.0,
+    "labels_equal_share": 1.0,
+    "ap_rebuilt": 0.2739117090762449,
+    "ap_original": 0.2739117090762449,
+    "ap_difference": 0.0,
+    "rows_fully_equal_share": 1.0,
+    "passed": true
+  },
+  "rows_2022": 13827818,
+  "prevalence_2022": 0.07674753891033279,
+  "overall_2022": {
+    "model": "context_all (frozen)",
+    "group": "all",
+    "threshold": 0.1216856986284256,
+    "rows": 13827818,
+    "positives": 1061251,
+    "prevalence": 0.07674753891033279,
+    "ap": 0.27775382567259466,
+    "ap_lift": 3.619058403906678,
+    "roc_auc": 0.7870200323524058,
+    "precision_at_recall_50": 0.2281808948071394,
+    "precision": 0.2330587536576573,
+    "recall": 0.4855024871590227,
+    "fp_per_1000": 122.61753806710502,
+    "accuracy": 0.8378960440468627,
+    "f1": 0.31493656525746755,
+    "tp": 515240,
+    "fp": 1695533,
+    "fn": 546011,
+    "tn": 11071034
+  },
+  "side_by_side": {
+    "all": {
+      "ap_2021": 0.2759589111231796,
+      "ap_2022": 0.27775382567259466,
+      "prevalence_2021": 0.073073180304543,
+      "prevalence_2022": 0.07674753891033279
+    },
+    "unseen_states": {
+      "ap_2021": 0.2131528160785765,
+      "ap_2022": 0.20106953211176826,
+      "prevalence_2021": 0.0539320189351911,
+      "prevalence_2022": 0.054543628343254456
+    },
+    "unseen_counties_seen_states": {
+      "ap_2021": 0.2165422606968013,
+      "ap_2022": 0.22693442151262797,
+      "prevalence_2021": 0.0606237637809732,
+      "prevalence_2022": 0.06734116063119963
+    },
+    "nws_warning_active": {
+      "ap_2021": 0.4561375001747786,
+      "ap_2022": 0.46748082361615895,
+      "prevalence_2021": 0.1630108894244664,
+      "prevalence_2022": 0.17919159363341355
+    }
+  },
+  "calibration_2022": {
+    "ece_raw": 0.006539400810104048,
+    "ece_calibrated": 0.004731427034746268,
+    "brier_raw": 0.0631649218897681,
+    "brier_calibrated": 0.0631303444381071
+  },
+  "ranked_alerts_2022": [
+    {
+      "top_share": 0.001,
+      "alerts": 13828,
+      "precision": 0.8100231414521262,
+      "recall": 0.010554524801390058,
+      "lift": 10.554385885891515,
+      "score_cutoff": 0.7238297462463379
+    },
+    {
+      "top_share": 0.005,
+      "alerts": 69139,
+      "precision": 0.6591793343843562,
+      "recall": 0.04294460028777358,
+      "lift": 8.588931237971053,
+      "score_cutoff": 0.551032543182373
+    },
+    {
+      "top_share": 0.01,
+      "alerts": 138278,
+      "precision": 0.5657299064203994,
+      "recall": 0.07371300474628528,
+      "lift": 7.371310070038393,
+      "score_cutoff": 0.4508073925971985
+    },
+    {
+      "top_share": 0.05,
+      "alerts": 691391,
+      "precision": 0.3592815064124352,
+      "recall": 0.23406715282247084,
+      "lift": 4.681342379358877,
+      "score_cutoff": 0.23438423871994019
+    },
+    {
+      "top_share": 0.1,
+      "alerts": 1382782,
+      "precision": 0.2803688506214284,
+      "recall": 0.36531320111830284,
+      "lift": 3.6531314828087784,
+      "score_cutoff": 0.16236813366413116
+    }
+  ],
+  "top_per_slot_2022": [
+    {
+      "top_k_per_slot": 5,
+      "alerts": 175050,
+      "precision": 0.4285575549842902,
+      "recall": 0.0706892148982663,
+      "slots": 35010
+    },
+    {
+      "top_k_per_slot": 10,
+      "alerts": 350100,
+      "precision": 0.3694058840331334,
+      "recall": 0.1218646672653312,
+      "slots": 35010
+    },
+    {
+      "top_k_per_slot": 25,
+      "alerts": 875250,
+      "precision": 0.2852053698943159,
+      "recall": 0.23521862405783364,
+      "slots": 35010
+    }
+  ],
+  "references_2022": [
+    {
+      "model": "history-only model (main_all)",
+      "group": "all",
+      "ap": 0.23816322922115316,
+      "roc_auc": 0.7594396503825993,
+      "accuracy": 0.7997439653891887,
+      "precision": 0.195401015536242,
+      "recall": 0.5161794900546619,
+      "f1": 0.28348723935854203
+    },
+    {
+      "model": "history-only model (main_all)",
+      "group": "unseen_states",
+      "ap": 0.13998370050128187,
+      "roc_auc": 0.7330301991333702,
+      "accuracy": 0.8084546826060576,
+      "precision": 0.1294464650048789,
+      "recall": 0.4387237400879402,
+      "f1": 0.19990924113602698
+    },
+    {
+      "model": "history-only model (main_all)",
+      "group": "nws_warning_active",
+      "ap": 0.35883255809728454,
+      "roc_auc": 0.7233557337123907,
+      "accuracy": 0.7249284384497082,
+      "precision": 0.3327411362994532,
+      "recall": 0.5322278618242744,
+      "f1": 0.40948081121470525
+    },
+    {
+      "model": "weather model (weather_all)",
+      "group": "all",
+      "ap": 0.2683776971302163,
+      "roc_auc": 0.7816578467731036,
+      "accuracy": 0.8306827584800436,
+      "precision": 0.22634409268799724,
+      "recall": 0.49881413539304087,
+      "f1": 0.3113903380625184
+    },
+    {
+      "model": "weather model (weather_all)",
+      "group": "unseen_states",
+      "ap": 0.1957193093255985,
+      "roc_auc": 0.7726050979951119,
+      "accuracy": 0.8522880077401158,
+      "precision": 0.16910790466067763,
+      "recall": 0.4364876545529708,
+      "f1": 0.2437716444537727
+    },
+    {
+      "model": "weather model (weather_all)",
+      "group": "nws_warning_active",
+      "ap": 0.43850579933283657,
+      "roc_auc": 0.7790772566620096,
+      "accuracy": 0.6224640720545708,
+      "precision": 0.29839640987284966,
+      "recall": 0.8191576734177631,
+      "f1": 0.4374440799284223
+    },
+    {
+      "model": "lookup rule",
+      "group": "all",
+      "ap": 0.14377390661543182,
+      "roc_auc": 0.6833927241631291,
+      "accuracy": 0.7168420932355344,
+      "precision": 0.13886703492666644,
+      "recall": 0.5170935056833869,
+      "f1": 0.21893768746304598
+    },
+    {
+      "model": "lookup rule",
+      "group": "unseen_states",
+      "ap": 0.10078860213878006,
+      "roc_auc": 0.6831742645339697,
+      "accuracy": 0.7463400485397091,
+      "precision": 0.1028695712609515,
+      "recall": 0.47280995152016236,
+      "f1": 0.168975115758229
+    },
+    {
+      "model": "lookup rule",
+      "group": "nws_warning_active",
+      "ap": 0.25169782507000926,
+      "roc_auc": 0.6327635852180468,
+      "accuracy": 0.5898349485271934,
+      "precision": 0.24100362066518582,
+      "recall": 0.5997141871581333,
+      "f1": 0.3438330653268698
+    }
+  ],
+  "build": {
+    "national": {
+      "silver": {
+        "raw": 50622567,
+        "invalid": 1105095,
+        "exact_duplicates_removed": 0,
+        "conflict_rows": 0,
+        "silver": 49517472,
+        "rejected_by_reason": {
+          "invalid_count": 1104597,
+          "off_grid_timestamp": 357,
+          "off_grid_timestamp|invalid_count": 141
+        }
+      },
+      "features": [
+        "customers_out_t",
+        "lag_15m",
+        "lag_60m",
+        "delta_60m",
+        "rolling_mean_60m",
+        "rolling_variance_60m",
+        "history_slots_60m",
+        "hour_utc",
+        "weekday_utc",
+        "month_utc",
+        "lag_15m_missing",
+        "lag_60m_missing",
+        "delta_60m_missing",
+        "lag_120m",
+        "lag_180m",
+        "delta_180m",
+        "rolling_max_180m",
+        "reporting_coverage_180m",
+        "trend_30m",
+        "relative_growth_180m",
+        "lag_120m_missing",
+        "lag_180m_missing",
+        "trend_30m_missing",
+        "relative_growth_180m_missing",
+        "local_hour",
+        "local_weekday",
+        "local_month",
+        "n_changes_180m",
+        "n_increases_180m",
+        "n_change_pairs_180m"
+      ],
+      "states": 53,
+      "counties": 3001,
+      "eligible_rows": 27046115,
+      "eligible_positives": 2027154,
+      "eligible_by_split": {
+        "test": 13827818,
+        "validation": 13218297
+      },
+      "seconds": 2652.8
+    },
+    "weather": {
+      "counties": 3060,
+      "station_counties": 3056,
+      "stations": 1650,
+      "median_station_km": 24.332043272784194,
+      "warning_years": [
+        2021,
+        2022
+      ],
+      "unmapped_land_ugc_share": 0.0011604664810508619,
+      "zone_files": [
+        "https://web.archive.org/web/20210321134220id_/https://www.weather.gov/source/gis/Shapefiles/County/bp10nv20.dbx",
+        "https://web.archive.org/web/20210322064256id_/https://www.weather.gov/source/gis/Shapefiles/County/bp30mr21.dbx",
+        "https://web.archive.org/web/20220805173608id_/https://www.weather.gov/source/gis/Shapefiles/County/bp22mr22.dbx"
+      ],
+      "warning_intervals": {
+        "warn_convective_watch": 47147,
+        "warn_flood": 36370,
+        "warn_heat": 4461,
+        "warn_severe_tstorm": 94105,
+        "warn_tornado": 9964,
+        "warn_tropical": 2344,
+        "warn_wind": 10768,
+        "warn_winter": 21849
+      },
+      "by_split": {
+        "test": {
+          "split": "test",
+          "rows": 13827818,
+          "wind_present": 0.9511322032152868,
+          "temp_present": 0.9578221234904886,
+          "any_warning": 0.04913898924617029,
+          "warn_severe_tstorm": 0.0032339158643829415,
+          "warn_tornado": 0.00027386822707675207,
+          "warn_convective_watch": 0.01003347021200308,
+          "warn_flood": 0.014279404024553983,
+          "warn_winter": 0.01489078030966274,
+          "warn_wind": 0.0044365640334577735,
+          "warn_tropical": 0.0021483505206678307,
+          "warn_heat": 0.004159875404781868
+        },
+        "validation": {
+          "split": "validation",
+          "rows": 13218297,
+          "wind_present": 0.9584383676656683,
+          "temp_present": 0.9587896232018391,
+          "any_warning": 0.0600823237668211,
+          "warn_severe_tstorm": 0.003064313050312003,
+          "warn_tornado": 0.0002697019139454954,
+          "warn_convective_watch": 0.010566262809800688,
+          "warn_flood": 0.026230232230369768,
+          "warn_winter": 0.013356788699784851,
+          "warn_wind": 0.004191008872020352,
+          "warn_tropical": 0.002655788412077592,
+          "warn_heat": 0.004157570373853757
+        }
+      },
+      "rows": 27046115,
+      "positive_rate_with_warning": {
+        "test_quiet": {
+          "split": "test",
+          "warned": false,
+          "rows": 13148333,
+          "positive_rate": 0.07145339260878165
+        },
+        "validation_warned": {
+          "split": "validation",
+          "warned": true,
+          "rows": 794186,
+          "positive_rate": 0.16321869184296878
+        },
+        "test_warned": {
+          "split": "test",
+          "warned": true,
+          "rows": 679485,
+          "positive_rate": 0.17919159363341355
+        },
+        "validation_quiet": {
+          "split": "validation",
+          "warned": false,
+          "rows": 12424111,
+          "positive_rate": 0.06731081201705297
+        }
+      }
+    },
+    "context": {
+      "mcc_counties": 3233,
+      "adjacency_pairs": 19090,
+      "sources": {
+        "mcc": "https://ndownloader.figshare.com/files/42547708",
+        "adjacency_2010": "https://www2.census.gov/geo/docs/reference/county_adjacency/county_adjacency2010.txt",
+        "adjacency_2023": "https://www2.census.gov/geo/docs/reference/county_adjacency/county_adjacency2023.txt"
+      },
+      "by_split": {
+        "test": {
+          "split": "test",
+          "rows": 13827818,
+          "has_mcc": 1.0,
+          "neighbour_outage_share": 0.8853142267276009,
+          "median_episode_minutes": 555.0,
+          "mean_pct_out": NaN
+        },
+        "validation": {
+          "split": "validation",
+          "rows": 13218297,
+          "has_mcc": 1.0,
+          "neighbour_outage_share": 0.883881637702648,
+          "median_episode_minutes": 540.0,
+          "mean_pct_out": NaN
+        }
+      },
+      "rows": 27046115
+    },
+    "raw_files": {
+      "eaglei_outages_2021.csv": {
+        "size": 1141058232,
+        "md5": "b5a5912be793ca22dddcc73ca2c3379d",
+        "sha256": "e3e7ac40a40d92d92488501881ab381b8931833e486941424ac55ea20ffde319"
+      },
+      "eaglei_outages_2022.csv": {
+        "size": 1187596176,
+        "md5": "0cd04f23ac90ec4ec20ce3a63dcfa25a",
+        "sha256": "ff8b58ae30fcbaf290f820bcd4f1420e536994bc9f0a87bb80991130478461b0"
+      }
+    }
+  },
+  "runtime": {
+    "python": "3.13.18 (main, Oct 26 2026, 15:28:15) [GCC 13.3.0]",
+    "cpus": 4,
+    "spark_driver": "18g",
+    "total_minutes": 106.3,
+    "bundle_sha256": "f5cdf24a960914619e0868f42b3c4d4fb33572cc6b6710b946c952dd73eb9f7a"
+  }
+}

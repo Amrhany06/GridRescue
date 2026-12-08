@@ -13,13 +13,23 @@ cm = data.confusion(final)
 test = data.test_2022()
 
 theme.page_header('How good is it?',
+                  'Two years the model never trained on: 2021 (13.2 million outage moments, used to check the model '
+                  'while building it) and 2022 (13.8 million, locked away and tested exactly once at the end).'
+                  if test else
                   'All numbers are from 2021, a full year the model never trained on (13.2 million outage moments '
                   'across the US). The one-time 2022 test is added when it finishes.')
 
-tabs = st.tabs(['Scorecard', 'Against other models', 'Where it works', 'Can you trust the %?', 'Honest limits'])
+names = ['Scorecard', *(['Final 2022 test'] if test else []), 'Against other models', 'Where it works',
+         'Can you trust the %?', 'Honest limits']
+tab = dict(zip(names, st.tabs(names)))
+
+
+def group_name(group):
+    return 'Whole country' if group == 'all' else labels.GROUPS.get(group, group)
+
 
 # ---------------------------------------------------------------- scorecard
-with tabs[0]:
+with tab['Scorecard']:
     accuracy = (cm['tp'] + cm['tn']) / final.rows
     theme.kpis([
         ('Ranking quality (AP)', f'{final.ap:.3f}', f'{final.ap / usual:.1f}x better than guessing ({usual:.3f})', 'good'),
@@ -73,18 +83,100 @@ with tabs[0]:
         tooltip=['List', 'm', alt.Tooltip('v:Q', format='.1%')]).properties(height=280)
     st.altair_chart(chart, width='stretch')
 
-    if test:
-        theme.section('2021 vs the one-time 2022 test')
-        side = pd.DataFrame(test['side_by_side']).T.reset_index(names='group')
-        side['Group'] = side.group.map(labels.GROUPS).fillna(side.group)
-        side['Better than guessing 2021'] = (side.ap_2021 / side.prevalence_2021).map('{:.1f}x'.format)
-        side['Better than guessing 2022'] = (side.ap_2022 / side.prevalence_2022).map('{:.1f}x'.format)
-        st.dataframe(side[['Group', 'ap_2021', 'ap_2022', 'Better than guessing 2021', 'Better than guessing 2022']]
-                     .rename(columns={'ap_2021': 'AP 2021', 'ap_2022': 'AP 2022'}).round(3),
-                     hide_index=True, width='stretch')
+# ---------------------------------------------------------------- final 2022 test
+if test:
+    with tab['Final 2022 test']:
+        m22 = data.table('metrics_2022')
+        f22 = m22[m22.model.str.startswith('context_all')].set_index('group')
+        m21 = data.table('metrics_2021')
+        f21 = m21[m21.model == 'context_all'].set_index('group')
+        p = test['parity_2021']
+        theme.callout(
+            f'<b>One shot, nothing changed afterwards.</b> 2022 stayed locked until the model, its alert cut-off and '
+            f'its % correction were frozen. Before touching 2022, the job rebuilt 2021 from the raw files and checked '
+            f'it against the original run: <b>{p["rows_rebuilt"]:,} of {p["rows_original"]:,}</b> rows identical, '
+            f'same score ({p["ap_rebuilt"]:.3f}). Only then was 2022 scored, once.', 'good')
+
+        options = [g for g in ['all', 'seen_counties', 'unseen_counties_seen_states', 'unseen_states',
+                               'unseen_state_New_York', 'unseen_state_Iowa', 'unseen_state_Mississippi',
+                               'unseen_state_Idaho', 'nws_warning_active', 'no_nws_warning'] if g in f22.index]
+        pick = st.selectbox('Show results for', options, format_func=group_name, key='group22')
+        r22, r21 = f22.loc[pick], f21.loc[pick]
+        theme.kpis([
+            ('Better than guessing', f'{r22.ap / r22.prevalence:.1f}x',
+             f'2021: {r21.ap / r21.prevalence:.1f}x · AP {r22.ap:.3f} (2021: {r21.ap:.3f})', 'good'),
+            ('Catches', f'{r22.recall:.0%}', f'of escalations (2021: {r21.recall:.0%})', 'info'),
+            ('Alerts that are right', f'{r22.precision:.0%}', f'2021: {r21.precision:.0%}', 'warn'),
+            ('Outage moments', f'{r22.rows / 1e6:.2f} M' if r22.rows >= 1e6 else f'{r22.rows:,.0f}',
+             f'{r22.positives:,.0f} escalated ({r22.prevalence:.1%})', 'muted'),
+        ])
+
+        theme.section('Did it hold up?', 'Times better than guessing, 2021 next to 2022, for the main groups.')
+        groups = [g for g in ['all', 'seen_counties', 'unseen_counties_seen_states', 'unseen_states',
+                              'nws_warning_active', 'no_nws_warning'] if g in f22.index]
+        both = pd.concat([
+            pd.DataFrame({'group': groups, 'Year': '2021', 'lift': [f21.loc[g].ap / f21.loc[g].prevalence for g in groups]}),
+            pd.DataFrame({'group': groups, 'Year': '2022', 'lift': [f22.loc[g].ap / f22.loc[g].prevalence for g in groups]})])
+        both['Group'] = both.group.map(group_name)
+        both['label'] = both.lift.map('{:.1f}x'.format)
+        y = alt.Y('Group:N', sort=[group_name(g) for g in groups], title=None, axis=alt.Axis(labelLimit=260))
+        bars = alt.Chart(both).mark_bar(cornerRadiusEnd=3, height=12).encode(
+            x=alt.X('lift:Q', title='Times better than guessing'), y=y, yOffset='Year:N',
+            color=alt.Color('Year:N', scale=alt.Scale(domain=['2021', '2022'], range=['#64748B', theme.ACCENT]),
+                            legend=alt.Legend(orient='top', title=None)),
+            tooltip=['Group', 'Year', alt.Tooltip('lift:Q', format='.2f', title='x better than guessing')])
+        text = bars.mark_text(align='left', dx=4, color=theme.TEXT, fontSize=11).encode(text='label:N')
+        st.altair_chart((bars + text).properties(height=330), width='stretch')
+        st.caption('Escalations were a little more common in 2022 (7.7% vs 7.3%), which makes "better than '
+                   'guessing" slightly harder to reach even when the raw score (AP) is the same or higher.')
+
+        c1, c2 = st.columns(2, gap='large')
+        with c1:
+            theme.section('Month by month')
+            by21 = data.table('errors_by_month')[['local_month', 'ap_lift']].assign(Year='2021')
+            months = [g for g in f22.index if g.startswith('month_')]
+            by22 = pd.DataFrame({'local_month': [int(g[-2:]) for g in months], 'Year': '2022',
+                                 'ap_lift': [f22.loc[g].ap / f22.loc[g].prevalence for g in months]})
+            line = alt.Chart(pd.concat([by21, by22])).mark_line(point=True, strokeWidth=2.5).encode(
+                x=alt.X('local_month:O', title='Month', axis=alt.Axis(labelAngle=0)),
+                y=alt.Y('ap_lift:Q', title='Times better than guessing', scale=alt.Scale(zero=False)),
+                color=alt.Color('Year:N', scale=alt.Scale(domain=['2021', '2022'], range=['#64748B', theme.ACCENT]),
+                                legend=alt.Legend(orient='top', title=None)),
+                tooltip=['Year', 'local_month', alt.Tooltip('ap_lift:Q', format='.2f')])
+            st.altair_chart(line.properties(height=260), width='stretch')
+        with c2:
+            theme.section('Every model on 2022')
+            refs = m22[m22.group == 'all'].copy()
+            refs['Model'] = refs.model.map({
+                'context_all (frozen)': 'GridRescue final', 'weather model (weather_all)': 'Without outage context',
+                'history-only model (main_all)': 'Outage history only', 'lookup rule': 'Simple rule'})
+            refs['label'] = refs.ap.map('{:.3f}'.format)
+            yy = alt.Y('Model:N', sort='-x', title=None, axis=alt.Axis(labelLimit=200))
+            bars = alt.Chart(refs).mark_bar(cornerRadiusEnd=4, height=22).encode(
+                x=alt.X('ap:Q', title='Ranking quality (AP)', scale=alt.Scale(domain=[0, 0.3])), y=yy,
+                color=alt.condition(alt.datum.Model == 'GridRescue final', alt.value(theme.ACCENT), alt.value('#64748B')),
+                tooltip=['Model', alt.Tooltip('ap:Q', format='.3f')])
+            vals = bars.mark_text(align='left', dx=6, color=theme.TEXT).encode(text='label:N')
+            guess = alt.Chart(pd.DataFrame({'x': [test['prevalence_2022']]})).mark_rule(
+                color=theme.WATCH, strokeDash=[4, 4]).encode(x='x:Q')
+            st.altair_chart((bars + vals + guess).properties(height=260), width='stretch')
+            st.caption(f'Dashed line: guessing ({test["prevalence_2022"]:.3f}). Each added data source still helps in 2022.')
+
+        top = data.table('ranked_alerts_2022').set_index('top_share')
+        cal = test['calibration_2022']
+        c1, c2 = st.columns(2, gap='large')
+        with c1:
+            theme.card('Worst-first list', f'<p>The riskiest <b>1%</b> of 2022 moments escalated '
+                                           f'<b>{top.precision[0.01]:.0%}</b> of the time, and the riskiest 0.1% '
+                                           f'<b>{top.precision[0.001]:.0%}</b>, against {test["prevalence_2022"]:.1%} '
+                                           'on average.</p>')
+        with c2:
+            theme.card('Can you still trust the %?', f'<p>Yes. In 2022 the average gap between predicted and real '
+                                                     f'rates was <b>{cal["ece_calibrated"] * 100:.2f} points</b> '
+                                                     f'(2021: {f["ece_calibrated"] * 100:.2f}).</p>')
 
 # ---------------------------------------------------------------- comparison
-with tabs[1]:
+with tab['Against other models']:
     theme.section('Five ways to predict escalation, same 2021 test',
                   'A simple rule, three classic models trained the same way on a 1.5 million-row sample, and the final '
                   'GridRescue model trained on all 28 million training rows with every clue.')
@@ -121,7 +213,7 @@ with tabs[1]:
                   'never-seen states (0.200 vs 0.189), which we report rather than hide.', 'info')
 
 # ---------------------------------------------------------------- where it works
-with tabs[2]:
+with tab['Where it works']:
     theme.section('Storm warnings make it sharper',
                   'When the National Weather Service has a warning out, escalations are more common and the model '
                   'sees them coming much better.')
@@ -146,6 +238,15 @@ with tabs[2]:
     theme.section('By state', 'How many times better than guessing, per state (2021). Grey: too few rows to measure.')
     states = data.table('errors_by_state').set_index('state')
     tile_map(states)
+    state = st.selectbox('Look up one state', sorted(states.index), index=sorted(states.index).index('TX')
+                         if 'TX' in states.index else 0, key='state21')
+    s = states.loc[state]
+    theme.kpis([
+        ('Better than guessing', f'{s.ap / s.prevalence:.1f}x', f'AP {s.ap:.3f}', 'good'),
+        ('Catches', f'{s.recall:.0%}', 'of escalations', 'info'),
+        ('Alerts that are right', f'{s.precision:.0%}', 'at the national alert setting', 'warn'),
+        ('Outage moments', f'{s.rows:,.0f}', f'{s.positives:,.0f} escalated ({s.prevalence:.1%})', 'muted'),
+    ])
 
     theme.section('Places it has never seen', 'Four whole states and 5% of counties were kept out of training.')
     groups = ['seen_counties', 'unseen_counties_seen_states', 'unseen_states', 'unseen_state_New_York',
@@ -166,7 +267,7 @@ with tabs[2]:
                f'is still {new.ap / new.prevalence:.1f}x better than guessing (escalations are rarer in those states).')
 
 # ---------------------------------------------------------------- calibration
-with tabs[3]:
+with tab['Can you trust the %?']:
     theme.section('When it says 20%, does it happen 20% of the time?',
                   'We sorted all 2021 moments into ten equal groups by predicted risk and compared the average '
                   'prediction with what really happened. Points on the dashed line mean the % can be trusted.')
@@ -188,7 +289,7 @@ with tabs[3]:
                               'means roughly 3 in 10.</p>')
 
 # ---------------------------------------------------------------- limits
-with tabs[4]:
+with tab['Honest limits']:
     size = data.table('county_size_check').set_index('group')
     theme.section('What the model cannot do, and what we found when we checked')
     c1, c2 = st.columns(2, gap='large')
