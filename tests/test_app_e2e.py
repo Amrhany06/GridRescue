@@ -67,6 +67,7 @@ def test_what_if_tornado_warning_raises_the_risk():
 
 
 def test_labels_cover_every_model_input_in_the_right_family():
+    pytest.importorskip('sklearn')  # gridrescue.explain imports the training code; the dashboard itself does not
     from app import labels
     from gridrescue import explain
     from gridrescue.final_model import FinalModel

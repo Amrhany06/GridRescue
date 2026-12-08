@@ -29,11 +29,12 @@ git clone https://github.com/Amrhany06/GridRescue.git
 cd GridRescue
 python -m venv .venv
 .venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r app/requirements.txt   # dashboard only; use requirements.txt for the full Spark pipeline and tests
 streamlit run app/dashboard.py
 ```
 
-Then open http://localhost:8501. Four pages:
+Then open http://localhost:8501. To deploy on Streamlit Community Cloud, point it at `app/dashboard.py` with
+Python 3.12; it installs `app/requirements.txt` automatically. Four pages:
 
 | Page | What it shows |
 |---|---|
@@ -120,11 +121,10 @@ isotonic correction makes the percentages trustworthy (2022 calibration error 0.
 | `models/final/` | The frozen booster, its metadata and reference rows |
 | `notebooks/` | Earlier course notebooks: Task 1 EDA, Task 2 preprocessing, Task 3 modelling (3-county pilot) |
 | `docs/REPORT.md` | The concise project report |
-| `docs/requirements/` | The course requirement sheets |
+| `presentation/` | The slide deck (`index.html`, open in a browser; arrow keys, N for notes, F for full screen) and a PDF copy |
 | `scripts/collect_app_results.py` | Copies the small tables the dashboard needs from `kaggle/results/` (other scripts are pilot-stage tools) |
 | `tests/` | Dashboard end-to-end tests and pipeline tests |
 | `reports/`, `artifacts/` | Evidence from the 3- and 20-county pilot, read by the notebooks and older modules |
-| `archive/` | Out-of-date notes from earlier stages, kept for history only |
 
 ## Reproduce the national results
 
@@ -159,3 +159,7 @@ Each job reads the earlier jobs' outputs as kernel sources. Download outputs wit
 - At the chosen setting about 3 in 4 alerts are false alarms; short "worst first" lists are far more precise.
 
 A research project, not an operational warning service.
+
+## License
+
+Code: [MIT](LICENSE). The datasets belong to their publishers (see *Data and attribution*); cite EAGLE-I as shown above.

@@ -1,0 +1,8 @@
+# Dashboard only (Streamlit Community Cloud reads this file because it sits next to app/dashboard.py).
+# No Spark or Java: the app reads app/results/ and the frozen model in models/final/.
+# Python 3.12 (choose it in the Streamlit Cloud app settings).
+streamlit>=1.50,<2
+altair>=5.5,<7
+xgboost>=3.0,<4
+pandas>=2.2,<3
+numpy>=1.26,<3
