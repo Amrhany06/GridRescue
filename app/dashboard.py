@@ -1,45 +1,24 @@
-"""GridRescue — Interactive Streamlit Application Entrypoint."""
-
-from __future__ import annotations
-
+"""GridRescue app. Run: streamlit run app/dashboard.py"""
 import sys
 from pathlib import Path
 
 import streamlit as st
 
-APP_DIR = Path(__file__).resolve().parent
-ROOT = APP_DIR.parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-if str(ROOT / 'src') not in sys.path:
-    sys.path.insert(0, str(ROOT / 'src'))
+ROOT = Path(__file__).resolve().parents[1]
+for path in (ROOT, ROOT / 'src'):
+    if str(path) not in sys.path:
+        sys.path.insert(0, str(path))
 
-from app.ui_theme import inject_theme_css  # noqa: E402
+from app import theme  # noqa: E402
 
+st.set_page_config(page_title='GridRescue · Outage early warning', page_icon=':material/bolt:', layout='wide',
+                   initial_sidebar_state='collapsed')
+theme.setup()
 
-def main() -> None:
-    st.set_page_config(
-        page_title='GridRescue | Power-Outage Escalation Research',
-        layout='wide',
-        initial_sidebar_state='auto',
-    )
-    inject_theme_css()
-
-    pages = [
-        st.Page('views/p1_overview.py', title='Overview', default=True),
-        st.Page('views/p2_big_data_explorer.py', title='Big Data Explorer', url_path='explorer'),
-        st.Page('views/p3_model_laboratory.py', title='Model Laboratory', url_path='model-lab'),
-        st.Page('views/p4_historical_replay.py', title='Historical Prediction Replay', url_path='replay'),
-        st.Page('views/p5_explainable_ai.py', title='Explainable AI & Research', url_path='explainability'),
-    ]
-
-    with st.sidebar:
-        st.markdown('**GridRescue Platform**')
-        st.caption('2018-2021 EAGLE-I Archive | 2022 Holdout Sealed')
-
-    nav = st.navigation(pages)
-    nav.run()
-
-
-if __name__ == '__main__':
-    main()
+pages = [
+    st.Page('views/home.py', title='Overview', icon=':material/home:', default=True),
+    st.Page('views/try_model.py', title='Try the model', icon=':material/bolt:', url_path='try'),
+    st.Page('views/results.py', title='How good is it?', icon=':material/monitoring:', url_path='results'),
+    st.Page('views/method.py', title='Data and method', icon=':material/database:', url_path='method'),
+]
+st.navigation(pages, position='top').run()

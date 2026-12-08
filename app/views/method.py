@@ -1,0 +1,119 @@
+"""Data and method: the datasets, how raw records become training rows, how the test was kept fair, and progress."""
+import altair as alt
+import pandas as pd
+import streamlit as st
+
+from app import data, labels, theme
+
+f = data.facts()
+test = data.test_2022()
+
+theme.page_header('Data and method',
+                  'Where the data comes from, how 96 million raw records become something a model can learn from, '
+                  'and how we made sure the scores are honest.')
+
+theme.section('The datasets', 'Five public sources, joined by county and time.')
+sources = pd.DataFrame([
+    ('EAGLE-I power outages', 'US Department of Energy / Oak Ridge National Laboratory',
+     f'{f["raw_rows"] / 1e6:.1f} M rows (2018-2021) + 2022 for the final test',
+     'Customers without power per county, every 15 minutes. The thing we predict.'),
+    ('Weather stations (ISD-Lite)', 'NOAA', f'{f["weather_stations"]:,} stations for {f["weather_counties"]:,} counties',
+     'Temperature, humidity, wind, pressure and rain at the nearest station.'),
+    ('Storm warnings', 'National Weather Service, via the Iowa Environmental Mesonet', 'Every warning 2018-2022',
+     'Tornado, thunderstorm, wind, winter, flood, heat and tropical warnings active in each county.'),
+    ('Customers per county', 'EAGLE-I (same DOE release)', '1 number per county',
+     'Turns "1,000 out" into "2% of the county out".'),
+    ('County borders', 'US Census Bureau', 'Adjacency lists 2010 and 2023',
+     'Which counties are neighbours, to see outages spreading.'),
+], columns=['Dataset', 'From', 'Size', 'What we use it for'])
+for start in range(0, len(sources), 3):
+    for col, r in zip(st.columns(3), sources.iloc[start:start + 3].itertuples()):
+        with col:
+            theme.card(r.Dataset, f'<p style="margin-bottom:.45rem"><b class="gr-num" style="color:{theme.TEXT}">'
+                                  f'{theme.esc(r.Size)}</b></p><p>{theme.esc(r._4)}</p>'
+                                  f'<p style="margin-top:.45rem;font-size:.8rem;color:{theme.FAINT}">{theme.esc(r.From)}</p>')
+    st.write('')
+
+theme.section('From raw records to training rows',
+              'Built with Apache Spark on Kaggle. Each step keeps only what is valid and known at that moment.')
+by_split = f['rows_by_split']
+funnel = pd.DataFrame([
+    ('Raw outage records', f['raw_rows'], 'Every row in the four yearly files'),
+    ('Clean records', f['clean_rows'], f'{f["rejected_rows"] / 1e6:.1f} M rejected: bad counts or off-schedule times'),
+    ('Outage moments with a known outcome', f['labelled_rows'], 'Needs all 12 following 15-minute reports'),
+    ('Moments in the training years', by_split['train'], '28 M used for fitting after holding out states and counties'),
+    ('2021 check moments', by_split['validation'], 'Never used for training'),
+], columns=['Step', 'Rows', 'Note'])
+funnel['label'] = (funnel.Rows / 1e6).map('{:.1f} M'.format)
+bars = alt.Chart(funnel).mark_bar(cornerRadiusEnd=4, height=24, color=theme.ACCENT).encode(
+    x=alt.X('Rows:Q', title=None, axis=None), y=alt.Y('Step:N', sort=None, title=None, axis=alt.Axis(labelLimit=280)),
+    tooltip=['Step', alt.Tooltip('Rows:Q', format=','), 'Note'])
+st.altair_chart((bars + bars.mark_text(align='left', dx=6, color=theme.TEXT).encode(text='label:N'))
+                .properties(height=230), width='stretch')
+
+theme.steps([
+    ('Bronze: read', 'Load the yearly CSV files exactly as published and check them against their official checksums.'),
+    ('Silver: clean', 'Fix the 15-minute grid, drop invalid counts, keep one record per county and time.'),
+    ('Gold: features', 'For every county and moment, compute 63 clues from the past only, then the 3-hour outcome.'),
+    ('Join context', 'Attach the nearest weather station, active warnings, neighbours and county size.'),
+])
+
+theme.section('Keeping the test honest', 'Three rules, fixed before any result was seen.')
+c1, c2, c3 = st.columns(3)
+with c1:
+    theme.card('1 · Only the past', '<p>Every clue uses information available at that moment. Weather readings '
+                                    'must be at least 30 minutes old. Nothing from the future leaks in.</p>')
+with c2:
+    theme.card('2 · Test on later years', '<p>Train on 2018-2020, tune on late 2020, check on 2021, and test once '
+                                          'on 2022. Moments whose 3-hour window crosses a year boundary are dropped.</p>')
+with c3:
+    theme.card('3 · Places it never saw', '<p>New York, Iowa, Mississippi and Idaho, plus 5% of all other counties, '
+                                          'were kept out of training to test whether the model travels.</p>')
+
+years = data.table('rows_by_year').set_index('year').rows.to_dict()
+roles = {2018: ('Learn', '#1D5F95'), 2019: ('Learn', '#1D5F95'), 2020: ('Learn + tune (Oct-Dec)', '#1D5F95'),
+         2021: ('Check', theme.ACCENT), 2022: ('Final test, once', theme.WATCH)}
+boxes = []
+for year, (role, colour) in roles.items():
+    rows = years.get(year) or (test['rows_2022'] if test and year == 2022 else None)
+    size = f'{rows / 1e6:.1f} M moments' if rows else 'running now'
+    boxes.append(f'<div class="gr-step" style="border-top:3px solid {colour}"><div class="gr-step-n">{year}</div>'
+                 f'<div class="gr-step-t">{role}</div><div class="gr-step-d">{size}</div></div>')
+st.markdown(f'<div class="gr-steps" style="grid-template-columns:repeat(5,1fr)">{"".join(boxes)}</div>',
+            unsafe_allow_html=True)
+
+theme.section('How the score improved', 'Each step added one kind of clue and was kept only if it helped on the '
+                                        'tuning data. All scores are on the same 2021 national test.')
+journey = pd.DataFrame([
+    ('Simple rule', 0.140, 'Hour of day, outage size and recent change, from a lookup table.'),
+    ('+ outage history (ML)', 0.233, 'XGBoost on 24 outage-history clues, 28 M rows.'),
+    ('+ weather & warnings', data.final_row(name='weather_all').ap, 'Nearest station readings and NWS warnings.'),
+    ('+ outage context', data.final_row().ap, '24-hour history, county size, neighbours, state totals.'),
+], columns=['Step', 'AP', 'What changed'])
+journey['order'] = range(len(journey))
+journey['label'] = journey.AP.map('{:.3f}'.format)
+line = alt.Chart(journey).mark_line(point=alt.OverlayMarkDef(size=110, filled=True), color=theme.ACCENT, strokeWidth=3).encode(
+    x=alt.X('Step:N', sort=list(journey.Step), title=None, axis=alt.Axis(labelAngle=0, labelLimit=200)),
+    y=alt.Y('AP:Q', title='Ranking quality (AP)', scale=alt.Scale(domain=[0, 0.3])),
+    tooltip=['Step', alt.Tooltip('AP:Q', format='.3f'), 'What changed'])
+st.altair_chart((line + line.mark_text(dy=-16, color=theme.TEXT, fontWeight=600).encode(text='label:N'))
+                .properties(height=280), width='stretch')
+theme.callout('<b>Before this:</b> the project started on a 400,000-row sample, then 3 large counties, then 20, '
+              'before moving to all 3,036 counties on Kaggle. Those early scores were on easier, hand-picked '
+              'counties, so they are not comparable with the national numbers above.', 'muted')
+
+theme.section('The 63 clues, and how much the model relies on each kind',
+              'Measured with SHAP on 100,000 moments from 2021: the share of all the pushes up and down that '
+              'came from each group.')
+fam = data.table('shap_families')
+fam['What it is'] = fam.family.map(labels.FAMILY_HELP)
+fam['Clues'] = fam.family.map(lambda x: len(labels.FAMILIES[x]))
+chart = alt.Chart(fam).mark_bar(cornerRadiusEnd=4, height=20, color=theme.ACCENT).encode(
+    x=alt.X('share_of_total:Q', title='Share of the model\'s reasoning', axis=alt.Axis(format='%')),
+    y=alt.Y('family:N', sort='-x', title=None, axis=alt.Axis(labelLimit=240)),
+    tooltip=[alt.Tooltip('family:N', title='Group'), 'What it is', 'Clues',
+             alt.Tooltip('share_of_total:Q', format='.1%', title='share')])
+st.altair_chart(chart.properties(height=300), width='stretch')
+top = data.table('shap_features').head(10)
+top['Clue'] = top.feature.map(labels.name)
+st.caption('Top 10 single clues: ' + ', '.join(f'{c} ({s:.0%})' for c, s in zip(top.Clue, top.share_of_total)))
