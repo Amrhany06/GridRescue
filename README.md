@@ -120,8 +120,11 @@ isotonic correction makes the percentages trustworthy (2022 calibration error 0.
 | `models/final/` | The frozen booster, its metadata and reference rows |
 | `notebooks/` | Earlier course notebooks: Task 1 EDA, Task 2 preprocessing, Task 3 modelling (3-county pilot) |
 | `docs/REPORT.md` | The concise project report |
-| `scripts/collect_app_results.py` | Copies the small tables the dashboard needs from `kaggle/results/` |
+| `docs/requirements/` | The course requirement sheets |
+| `scripts/collect_app_results.py` | Copies the small tables the dashboard needs from `kaggle/results/` (other scripts are pilot-stage tools) |
 | `tests/` | Dashboard end-to-end tests and pipeline tests |
+| `reports/`, `artifacts/` | Evidence from the 3- and 20-county pilot, read by the notebooks and older modules |
+| `archive/` | Out-of-date notes from earlier stages, kept for history only |
 
 ## Reproduce the national results
 
